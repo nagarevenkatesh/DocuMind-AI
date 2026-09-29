@@ -1,0 +1,238 @@
+{
+  "dataset_name": "documind-benchmark-v1",
+  "version": "1.0.0",
+  "description": "DocuMind AI Comprehensive RAG Evaluation Benchmark across 7 Query Categories",
+  "documents": [
+    {
+      "document_id": "doc-security-policy",
+      "filename": "Enterprise_Security_Policy.txt",
+      "source_type": "txt",
+      "content": "Enterprise Information Security Policy\nSection 1: Authentication and Password Controls\nAll employees must rotate their enterprise passwords every 90 days. Passwords must be at least 14 characters long and include numbers, symbols, and mixed-case letters. Multi-Factor Authentication (MFA) is mandatory for all access.\n\nSection 2: Remote Device Protection\nLaptops used by remote personnel must have full-disk encryption enabled using AES-256. All remote connections into internal company networks must route through the corporate VPN with active session monitoring.\n\nSection 3: Cryptographic Standards\nData at rest must be encrypted using AES-256 cipher standards. All communications in transit across public networks must use TLS 1.3 encryption protocols. Unencrypted protocols such as Telnet or HTTP are strictly prohibited.\n\nSection 4: Incident Response SLA\nAny suspected or confirmed security breach, unauthorized access attempt, or data leak must be reported to the IT Security Operations Center (SOC) within 1 hour of discovery. The SOC must initiate containment procedures within 30 minutes.",
+      "chunks": [
+        {
+          "chunk_id": "chunk-sec-001",
+          "content": "Enterprise Information Security Policy. Section 1: Authentication and Password Controls. All employees must rotate their enterprise passwords every 90 days. Passwords must be at least 14 characters long and include numbers, symbols, and mixed-case letters. Multi-Factor Authentication (MFA) is mandatory for all access."
+        },
+        {
+          "chunk_id": "chunk-sec-002",
+          "content": "Enterprise Information Security Policy. Section 2: Remote Device Protection. Laptops used by remote personnel must have full-disk encryption enabled using AES-256. All remote connections into internal company networks must route through the corporate VPN with active session monitoring."
+        },
+        {
+          "chunk_id": "chunk-sec-003",
+          "content": "Enterprise Information Security Policy. Section 3: Cryptographic Standards. Data at rest must be encrypted using AES-256 cipher standards. All communications in transit across public networks must use TLS 1.3 encryption protocols. Unencrypted protocols such as Telnet or HTTP are strictly prohibited."
+        },
+        {
+          "chunk_id": "chunk-sec-004",
+          "content": "Enterprise Information Security Policy. Section 4: Incident Response SLA. Any suspected or confirmed security breach, unauthorized access attempt, or data leak must be reported to the IT Security Operations Center (SOC) within 1 hour of discovery. The SOC must initiate containment procedures within 30 minutes."
+        }
+      ],
+      "metadata": {
+        "department": "Security",
+        "author": "CISO Office",
+        "effective_date": "2026-01-01"
+      }
+    },
+    {
+      "document_id": "doc-hr-policy",
+      "filename": "Global_HR_Remote_Policy.txt",
+      "source_type": "txt",
+      "content": "Global HR Remote Work and Leave Guidelines\nSection 1: Home Office Stipend\nEligible full-time remote employees receive a one-time $500 home office remote work stipend upon onboarding to purchase ergonomic furniture and desk peripherals.\n\nSection 2: Working Hours and Flexibility\nCore collaboration hours are 10:00 AM to 4:00 PM EST for all team members. Working hours may be adjusted for different time zones subject to direct manager approval and flexible scheduling agreements.\n\nSection 3: Paid Leave Allocations\nEmployees are entitled to 25 days of annual paid leave per calendar year. In addition, employees receive 10 days of paid sick leave annually, resulting in 35 days total allocated paid leave per year.\n\nSection 4: Equipment Offboarding\nUpon departure or termination of employment, all company-provided laptops, monitors, and security tokens must be returned via prepaid shipping within 14 calendar days of the last working day.",
+      "chunks": [
+        {
+          "chunk_id": "chunk-hr-001",
+          "content": "Global HR Remote Work and Leave Guidelines. Section 1: Home Office Stipend. Eligible full-time remote employees receive a one-time $500 home office remote work stipend upon onboarding to purchase ergonomic furniture and desk peripherals."
+        },
+        {
+          "chunk_id": "chunk-hr-002",
+          "content": "Global HR Remote Work and Leave Guidelines. Section 2: Working Hours and Flexibility. Core collaboration hours are 10:00 AM to 4:00 PM EST for all team members. Working hours may be adjusted for different time zones subject to direct manager approval and flexible scheduling agreements."
+        },
+        {
+          "chunk_id": "chunk-hr-003",
+          "content": "Global HR Remote Work and Leave Guidelines. Section 3: Paid Leave Allocations. Employees are entitled to 25 days of annual paid leave per calendar year. In addition, employees receive 10 days of paid sick leave annually, resulting in 35 days total allocated paid leave per year."
+        },
+        {
+          "chunk_id": "chunk-hr-004",
+          "content": "Global HR Remote Work and Leave Guidelines. Section 4: Equipment Offboarding. Upon departure or termination of employment, all company-provided laptops, monitors, and security tokens must be returned via prepaid shipping within 14 calendar days of the last working day."
+        }
+      ],
+      "metadata": {
+        "department": "Human Resources",
+        "author": "People Ops",
+        "effective_date": "2026-01-01"
+      }
+    },
+    {
+      "document_id": "doc-architecture-spec",
+      "filename": "DocuMind_Architecture_Spec.txt",
+      "source_type": "txt",
+      "content": "DocuMind AI System Architecture Specification\nSection 1: Vector Search Infrastructure\nDocuMind AI utilizes FAISS for dense vector search with Inner Product metric on normalized sentence-transformers embeddings (all-MiniLM-L6-v2, 384 dimensions).\n\nSection 2: Database and Relational Storage\nDocuMind AI uses PostgreSQL for transactional storage including user profiles, conversations, and document audit records. JWT authentication utilizes HS256 algorithm tokens with 60-minute expiry.\n\nSection 3: Reranking and Fusion Pipeline\nCandidate chunks from FAISS and BM25 are fused using Reciprocal Rank Fusion or Weighted Scoring. Cross-Encoder reranking is performed by the ms-marco-MiniLM-L-6-v2 model for joint semantic relevance scoring.",
+      "chunks": [
+        {
+          "chunk_id": "chunk-arch-001",
+          "content": "DocuMind AI System Architecture Specification. Section 1: Vector Search Infrastructure. DocuMind AI utilizes FAISS for dense vector search with Inner Product metric on normalized sentence-transformers embeddings (all-MiniLM-L6-v2, 384 dimensions)."
+        },
+        {
+          "chunk_id": "chunk-arch-002",
+          "content": "DocuMind AI System Architecture Specification. Section 2: Database and Relational Storage. DocuMind AI uses PostgreSQL for transactional storage including user profiles, conversations, and document audit records. JWT authentication utilizes HS256 algorithm tokens with 60-minute expiry."
+        },
+        {
+          "chunk_id": "chunk-arch-003",
+          "content": "DocuMind AI System Architecture Specification. Section 3: Reranking and Fusion Pipeline. Candidate chunks from FAISS and BM25 are fused using Reciprocal Rank Fusion or Weighted Scoring. Cross-Encoder reranking is performed by the ms-marco-MiniLM-L-6-v2 model for joint semantic relevance scoring."
+        }
+      ],
+      "metadata": {
+        "department": "Engineering",
+        "author": "AI Systems Team",
+        "effective_date": "2026-01-01"
+      }
+    }
+  ],
+  "queries": [
+    {
+      "query_id": "q001",
+      "question": "What is the mandatory password rotation period under the enterprise security policy?",
+      "category": "factual",
+      "difficulty": "easy",
+      "document_ids": ["doc-security-policy"],
+      "relevant_chunk_ids": ["chunk-sec-001"],
+      "expected_answer_points": ["90 days", "rotate", "password"],
+      "expected_abstention": false
+    },
+    {
+      "query_id": "q002",
+      "question": "How much is the one-time home office remote work stipend?",
+      "category": "factual",
+      "difficulty": "easy",
+      "document_ids": ["doc-hr-policy"],
+      "relevant_chunk_ids": ["chunk-hr-001"],
+      "expected_answer_points": ["$500", "stipend", "home office"],
+      "expected_abstention": false
+    },
+    {
+      "query_id": "q003",
+      "question": "What are all the security protection requirements for remote employee laptops?",
+      "category": "multi_hop",
+      "difficulty": "medium",
+      "document_ids": ["doc-security-policy"],
+      "relevant_chunk_ids": ["chunk-sec-002", "chunk-sec-001"],
+      "expected_answer_points": ["AES-256 full-disk encryption", "VPN", "MFA"],
+      "expected_abstention": false
+    },
+    {
+      "query_id": "q004",
+      "question": "What is the total annual leave allocation including paid sick leave?",
+      "category": "multi_hop",
+      "difficulty": "medium",
+      "document_ids": ["doc-hr-policy"],
+      "relevant_chunk_ids": ["chunk-hr-003"],
+      "expected_answer_points": ["25 days annual leave", "10 days sick leave", "35 days total"],
+      "expected_abstention": false
+    },
+    {
+      "query_id": "q005",
+      "question": "How do remote device security protocols connect to the HR equipment policy?",
+      "category": "cross_document",
+      "difficulty": "hard",
+      "document_ids": ["doc-security-policy", "doc-hr-policy"],
+      "relevant_chunk_ids": ["chunk-sec-002", "chunk-hr-004"],
+      "expected_answer_points": ["AES-256 encryption", "VPN", "return within 14 calendar days"],
+      "expected_abstention": false
+    },
+    {
+      "query_id": "q006",
+      "question": "What database storage and data encryption standards are utilized across DocuMind?",
+      "category": "cross_document",
+      "difficulty": "hard",
+      "document_ids": ["doc-security-policy", "doc-architecture-spec"],
+      "relevant_chunk_ids": ["chunk-sec-003", "chunk-arch-002"],
+      "expected_answer_points": ["AES-256", "TLS 1.3", "PostgreSQL"],
+      "expected_abstention": false
+    },
+    {
+      "query_id": "q007",
+      "question": "Which cross-encoder model ms-marco-MiniLM-L-6-v2 is configured for reranking?",
+      "category": "keyword_heavy",
+      "difficulty": "medium",
+      "document_ids": ["doc-architecture-spec"],
+      "relevant_chunk_ids": ["chunk-arch-003"],
+      "expected_answer_points": ["ms-marco-MiniLM-L-6-v2", "reranking", "cross-encoder"],
+      "expected_abstention": false
+    },
+    {
+      "query_id": "q008",
+      "question": "What cryptographic cipher algorithm is mandated for data at rest encryption?",
+      "category": "keyword_heavy",
+      "difficulty": "easy",
+      "document_ids": ["doc-security-policy"],
+      "relevant_chunk_ids": ["chunk-sec-003"],
+      "expected_answer_points": ["AES-256", "data at rest", "cipher"],
+      "expected_abstention": false
+    },
+    {
+      "query_id": "q009",
+      "question": "How quickly must urgent cybersecurity breaches and unauthorized intrusions be escalated?",
+      "category": "semantic",
+      "difficulty": "medium",
+      "document_ids": ["doc-security-policy"],
+      "relevant_chunk_ids": ["chunk-sec-004"],
+      "expected_answer_points": ["within 1 hour", "SOC", "security breach"],
+      "expected_abstention": false
+    },
+    {
+      "query_id": "q010",
+      "question": "When must departing staff send back company-provided computers and hardware?",
+      "category": "semantic",
+      "difficulty": "medium",
+      "document_ids": ["doc-hr-policy"],
+      "relevant_chunk_ids": ["chunk-hr-004"],
+      "expected_answer_points": ["14 calendar days", "returned", "prepaid shipping"],
+      "expected_abstention": false
+    },
+    {
+      "query_id": "q011",
+      "question": "What is the company reimbursement policy for pet healthcare insurance?",
+      "category": "unanswerable",
+      "difficulty": "easy",
+      "document_ids": [],
+      "relevant_chunk_ids": [],
+      "expected_answer_points": [],
+      "expected_abstention": true
+    },
+    {
+      "query_id": "q012",
+      "question": "What quantum key distribution protocol does DocuMind AI use for satellite uplinks?",
+      "category": "unanswerable",
+      "difficulty": "easy",
+      "document_ids": [],
+      "relevant_chunk_ids": [],
+      "expected_answer_points": [],
+      "expected_abstention": true
+    },
+    {
+      "query_id": "q013",
+      "question": "What are the required core working hours for team members?",
+      "category": "ambiguous",
+      "difficulty": "easy",
+      "document_ids": ["doc-hr-policy"],
+      "relevant_chunk_ids": ["chunk-hr-002"],
+      "expected_answer_points": ["10:00 AM to 4:00 PM EST", "core collaboration hours"],
+      "expected_abstention": false
+    },
+    {
+      "query_id": "q014",
+      "question": "Can they be adjusted for different time zones?",
+      "category": "ambiguous",
+      "difficulty": "medium",
+      "document_ids": ["doc-hr-policy"],
+      "relevant_chunk_ids": ["chunk-hr-002"],
+      "expected_answer_points": ["manager approval", "adjusted", "time zones", "flexible scheduling"],
+      "expected_abstention": false,
+      "conversation_context": [
+        {
+          "user": "What are the required core working hours for team members?",
+          "assistant": "Core collaboration hours are 10:00 AM to 4:00 PM EST for all team members."
+        }
+      ]
+    }
+  ]
+}

@@ -2,82 +2,98 @@
 
 ### Agentic RAG-Based Document Intelligence Platform
 
-DocuMind AI is a document question-answering platform that helps users
-interact with their documents using an AI-powered retrieval pipeline.
+DocuMind AI is a full-stack document intelligence application that lets users
+upload documents, ask questions about them, continue conversations, generate
+summaries, and compare information across documents.
 
-Instead of sending an entire document to an LLM, DocuMind first finds the
-most relevant pieces of information and uses them as context for generating
-an answer. This makes the system more focused on the uploaded documents and
-allows answers to be traced back to their sources.
+The main idea behind the project is simple:
 
-The project combines semantic search, keyword search, reranking, agentic
-workflow orchestration, conversational memory, and citation generation into
-one end-to-end application.
+> Instead of asking an LLM to answer from its general knowledge, first retrieve
+> the relevant information from the user's documents and then use that context
+> to generate the response.
 
----
+I built DocuMind AI to understand what happens behind a practical
+Retrieval-Augmented Generation (RAG) system rather than creating just another
+chat interface.
 
-## ✨ What DocuMind AI Does
-
-- 📄 Upload and process documents such as PDF, DOCX, TXT, MD and CSV
-- 🔎 Search documents using both semantic and keyword retrieval
-- 🤖 Generate answers using a RAG pipeline
-- 🧩 Use LangGraph to coordinate multi-step retrieval and reasoning
-- 💬 Maintain context across conversations
-- 📚 Show document/page-level citations for retrieved information
-- 📝 Generate document summaries
-- 🔀 Compare information across multiple documents
-- 📊 Evaluate retrieval and answer quality using RAG-specific metrics
-- ⚡ Cache repeated queries using Redis
-- 🔐 Provide JWT-based authentication
+The project combines document processing, embeddings, vector search, keyword
+search, hybrid retrieval, reranking, LangGraph-based orchestration,
+conversation memory, citations, evaluation, caching, and a React frontend
+into one application.
 
 ---
 
-## 🧠 How the AI Pipeline Works
+## 📌 Table of Contents
 
-The core of DocuMind AI is not a simple
-"upload → ask LLM → get answer" workflow.
+- [Overview](#-overview)
+- [Why I Built This](#-why-i-built-this)
+- [Problem](#-problem)
+- [Solution](#-solution)
+- [Key Features](#-key-features)
+- [How the System Works](#-how-the-system-works)
+- [Document Processing Pipeline](#-document-processing-pipeline)
+- [RAG Pipeline](#-rag-pipeline)
+- [Hybrid Retrieval](#-hybrid-retrieval)
+- [Reranking](#-reranking)
+- [Agentic RAG with LangGraph](#-agentic-rag-with-langgraph)
+- [Citations and Grounded Responses](#-citations-and-grounded-responses)
+- [Conversational Memory](#-conversational-memory)
+- [Summarization and Document Comparison](#-summarization-and-document-comparison)
+- [RAG Evaluation](#-rag-evaluation)
+- [Caching and Performance](#-caching-and-performance)
+- [System Architecture](#-system-architecture)
+- [Technology Stack](#-technology-stack)
+- [Project Structure](#-project-structure)
+- [API Overview](#-api-overview)
+- [Environment Configuration](#-environment-configuration)
+- [Running Locally](#-running-locally)
+- [Testing](#-testing)
+- [Evaluation](#-evaluation-1)
+- [Engineering Decisions](#-engineering-decisions)
+- [Current Limitations](#-current-limitations)
+- [Future Improvements](#-future-improvements)
+- [Development Phases](#-development-phases)
+- [What I Learned](#-what-i-learned)
+- [Project Information](#-project-information)
 
-A typical question goes through several stages:
+---
+
+# 🔎 Overview
+
+DocuMind AI is designed around a document-first AI workflow.
+
+A user can upload documents and interact with them through a conversational
+interface. Behind the interface, the application processes the documents,
+creates searchable representations, retrieves relevant content for each
+question, reranks the retrieved results, and generates a response using the
+selected context.
+
+The system does not depend on a single retrieval technique.
+
+It combines:
+
+- Semantic retrieval using embeddings and FAISS
+- Keyword retrieval using BM25
+- Hybrid result fusion
+- Cross-encoder reranking
+- Agentic workflow orchestration with LangGraph
+- Context evaluation
+- Citation generation
+- Groundedness checking
+- Conversational context
+- RAG-specific evaluation
+
+The frontend provides the user-facing experience while FastAPI handles the
+backend APIs and the AI/RAG pipeline.
+
+---
+
+# 💡 Why I Built This
+
+I wanted to build a project where I could understand the complete lifecycle
+of an AI application.
+
+A basic chatbot is relatively easy to build:
 
 ```text
-User Question
-      │
-      ▼
-Query Analysis
-      │
-      ▼
-Query Rewriting
-      │
-      ▼
- ┌───────────────┐
- │ Hybrid Search │
- └───────┬───────┘
-         │
-    ┌────┴─────┐
-    ▼          ▼
- Semantic     Keyword
-  Search       Search
-  (FAISS)      (BM25)
-    │          │
-    └────┬─────┘
-         ▼
-   Result Fusion
-         │
-         ▼
-     Reranking
-   (Cross-Encoder)
-         │
-         ▼
- Context Evaluation
-         │
-         ▼
- Answer Generation
-         │
-         ▼
- Citation Building
-         │
-         ▼
- Groundedness Check
-         │
-         ▼
-      Response
+Question → LLM → Answer

@@ -7,8 +7,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
     && rm -rf /var/lib/apt/lists/* \
     && python -m venv "$VIRTUAL_ENV"
 WORKDIR /build
-COPY requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt constraints-py311-linux.txt ./
+RUN pip install --no-cache-dir --upgrade pip==26.3.1 \
+    && pip install --no-cache-dir --no-deps --index-url https://download.pytorch.org/whl/cpu 'torch==2.15.0+cpu' \
+    && pip install --no-cache-dir -c constraints-py311-linux.txt -r requirements.txt
 
 FROM python:3.11-slim AS runner
 

@@ -5,6 +5,8 @@ from httpx import AsyncClient
 import pytest
 
 from app.cache.cache_service import cache_service
+from app.rag.llm_service import MockLLMService
+from app.rag.rag_service import rag_service
 
 
 @pytest.fixture
@@ -18,13 +20,20 @@ def enable_cache():
 
 
 @pytest.mark.asyncio
-async def test_chat_query_cache_miss_then_hit(async_client: AsyncClient, enable_cache):
+async def test_chat_query_cache_miss_then_hit(async_client: AsyncClient, enable_cache, monkeypatch):
     """
     Verify Cache-Aside flow in /api/v1/chat/query:
     1st request: Cache MISS -> executes RAG pipeline -> stores response in cache.
     2nd request: Cache HIT -> returns cached response directly.
     """
     in_memory_redis = {}
+    upload = await async_client.post("/api/v1/documents/upload", files={
+        "file": ("rotation.txt", b"The mandatory password rotation period is every 90 days.", "text/plain")
+    })
+    assert upload.status_code == 201
+    monkeypatch.setattr(rag_service, "llm_service", MockLLMService(
+        default_response="The mandatory password rotation period is every 90 days [S1]."
+    ))
 
     async def mock_get(key):
         return in_memory_redis.get(key)
@@ -46,6 +55,7 @@ async def test_chat_query_cache_miss_then_hit(async_client: AsyncClient, enable_
         assert resp1.status_code == 200
         data1 = resp1.json()["data"]
         assert "answer" in data1
+        assert data1["generation_mode"] == "llm"
         assert spy_get.call_count == 1
         assert spy_set.call_count == 1
         assert len(in_memory_redis) == 1

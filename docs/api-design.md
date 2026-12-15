@@ -76,8 +76,8 @@ All error responses adhere to a consistent JSON structure:
   {
     "success": true,
     "data": {
-      "access_token": "eyJhbGciOiJIUzI1NiIsIn...",
-      "refresh_token": "eyJhbGciOiJIUzI1NiIsIn...",
+      "access_token": "<token omitted>",
+      "refresh_token": "<token omitted>",
       "token_type": "bearer",
       "expires_in": 3600
     }

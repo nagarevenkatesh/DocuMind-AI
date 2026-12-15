@@ -125,7 +125,8 @@ def test_prompt_injection_in_document_cannot_forge_context_end():
     )
     context, _ = builder.build_context([item])
     assert context.count("--- END DOCUMENT CONTEXT ---") == 0
-    assert "[S1]" not in context
+    assert context.count("[S1]") == 1  # The generated source header remains.
+    assert "［source marker］" in context
 
 
 class ResponseQueue:

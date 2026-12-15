@@ -1,10 +1,14 @@
 """Test suite for Document Summarization and Cross-Document Comparison API endpoints."""
 
 import io
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.rag.llm_service import MockLLMService
+from app.services.intelligence_service import intelligence_service
 
 
 @pytest.fixture(autouse=True)
@@ -50,8 +54,18 @@ def test_summarize_non_existent_document_returns_404(client: TestClient):
     assert response.json()["success"] is False
 
 
-def test_compare_documents_success(client: TestClient):
+def test_compare_documents_success(client: TestClient, monkeypatch):
     """Test POST /api/v1/documents/compare comparing two distinct documents."""
+    def compare_fixture(system, user):
+        if "Compare all named documents" in system:
+            return json.dumps({
+                "overall_summary": "Both policies specify annual leave and remote work [S1] [S2].",
+                "similarities": ["Both policies specify annual leave [S1] [S2]."],
+                "differences": ["Annual leave changes from 20 days [S1] to 28 days [S2]."],
+            })
+        return user
+
+    monkeypatch.setattr(intelligence_service, "llm_service", MockLLMService(custom_generator=compare_fixture))
     # 1. Ingest Document A (v1 Policy)
     doc_a_text = (
         "Policy Version 1.0 (2024).\n"

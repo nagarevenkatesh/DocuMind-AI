@@ -21,7 +21,7 @@ Base API Prefix: `/api/v1`
   {
     "success": true,
     "data": {
-      "access_token": "eyJhbGciOiJIUzI1Ni...",
+      "access_token": "<token omitted>",
       "token_type": "bearer",
       "user": {
         "user_id": "usr_a1b2c3d4e5f6",

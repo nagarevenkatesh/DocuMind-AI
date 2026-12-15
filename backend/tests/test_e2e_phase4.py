@@ -50,11 +50,11 @@ def test_phase4_e2e_rag_workflow(monkeypatch, tmp_path):
     # Configure deterministic Mock LLM
     mock_llm = MockLLMService(
         custom_generator=lambda sys_p, usr_p: (
-            "The company provides 18 annual paid leave days."
-            if "leave" in usr_p.lower()
+            "The company provides 18 annual paid leave days [S1]."
+            if "leave" in usr_p.rsplit("USER QUESTION:", 1)[-1].lower()
             else (
-                "Convolutional neural networks process image tensors."
-                if "cnn" in usr_p.lower() or "convolutional" in usr_p.lower()
+                "Convolutional neural networks process image tensors [S1]."
+                if "convolutional" in usr_p.rsplit("USER QUESTION:", 1)[-1].lower()
                 else "DocuMind AI answer based on context."
             )
         )

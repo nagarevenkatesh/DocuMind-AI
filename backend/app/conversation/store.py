@@ -36,7 +36,8 @@ class PostgresConversationStore:
         async with session_scope() as session:
             session.add(row)
             await session.flush()
-            result = _conversation(row)
+            # A new conversation has no messages. Avoid an async lazy load here.
+            result = _conversation(row, with_messages=False)
         return result
 
     async def get_conversation(self, conversation_id: str, user_id: str) -> Conversation | None:

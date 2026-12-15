@@ -58,7 +58,7 @@ async def test_chat_query_with_uploaded_document(async_client: AsyncClient, monk
     doc_id = upload_res.json()["data"]["document_id"]
 
     # 2. Configure Mock LLM for RAG service
-    mock_llm = MockLLMService(default_response="Employees receive 20 days of paid annual leave per year.")
+    mock_llm = MockLLMService(default_response="Employees receive 20 days of paid annual leave per year [S1].")
     monkeypatch.setattr(rag_service, "llm_service", mock_llm)
 
     # 3. Query RAG endpoint

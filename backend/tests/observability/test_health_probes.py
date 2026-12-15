@@ -40,26 +40,24 @@ async def test_liveness_probe():
 
 
 @pytest.mark.asyncio
-async def test_readiness_probe_healthy():
+async def test_readiness_probe_healthy(async_client):
     """Verify that GET /api/v1/health/ready returns 200 and 'ready' when core services are up."""
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        response = await client.get("/api/v1/health/ready")
-        assert response.status_code == 200
-        data = response.json()
-        assert data["status"] == "ready"
-        assert "services" in data
+    response = await async_client.get("/api/v1/health/ready")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "ready"
+    assert "services" in data
 
 
 @pytest.mark.asyncio
-async def test_readiness_probe_handles_redis_offline_gracefully():
+async def test_readiness_probe_handles_redis_offline_gracefully(async_client):
     """Verify that when Redis is unhealthy, readiness probe still responds safely."""
     with patch.object(cache_service, "health_check", new_callable=AsyncMock) as mock_health:
         mock_health.return_value = "unhealthy"
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            response = await client.get("/api/v1/health/ready")
-            assert response.status_code == 200
-            data = response.json()
-            assert data["services"]["redis"] == "unhealthy"
+        response = await async_client.get("/api/v1/health/ready")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["services"]["redis"] == "unhealthy"
 
 
 @pytest.mark.asyncio

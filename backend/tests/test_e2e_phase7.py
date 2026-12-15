@@ -1,12 +1,28 @@
 """End-to-end integration tests for Phase 7 Conversational Memory & Multi-Turn Document Chat."""
 
 import io
+import re
 from contextlib import asynccontextmanager
 from uuid import uuid4
 import pytest
 from httpx import ASGITransport, AsyncClient
 from app.main import app
 from app.vectorstore.manager import vector_store_manager
+from app.rag.llm_service import MockLLMService
+from app.rag.rag_service import rag_service
+
+
+@pytest.fixture(autouse=True)
+def grounded_test_generation(monkeypatch):
+    """Use the first retrieved passage as deterministic, cited test output."""
+    def generate(_system, prompt):
+        match = re.search(r"\[(S\d+)\] document_id=.*?\n<untrusted_document_text>\n(.*?)\n</untrusted_document_text>", prompt, re.S)
+        if not match:
+            return "Insufficient evidence."
+        sentences = re.split(r"(?<=[.!?])\s+", match.group(2).strip())
+        return " ".join(f"{sentence.rstrip('.!?')} [{match.group(1)}]." for sentence in sentences if sentence)
+
+    monkeypatch.setattr(rag_service, "llm_service", MockLLMService(custom_generator=generate))
 
 
 @asynccontextmanager

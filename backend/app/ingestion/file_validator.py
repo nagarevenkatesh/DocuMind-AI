@@ -1,6 +1,7 @@
 """File validation, MIME signature verification, and filename sanitization."""
 
 import re
+import ntpath
 from io import BytesIO
 from pathlib import Path
 from typing import Tuple
@@ -58,7 +59,8 @@ class FileValidator:
         if ".." in filename or "/" in filename or "\\" in filename:
             logger.warning("Path traversal pattern detected in an uploaded filename.")
             # Extract just the basename component
-            base_name = Path(filename).name
+            # Uploaded names may contain Windows separators on a Linux server.
+            base_name = ntpath.basename(filename)
             if not base_name or ".." in base_name:
                 raise PathTraversalException(f"Suspicious filename detected: '{filename}'")
             filename = base_name

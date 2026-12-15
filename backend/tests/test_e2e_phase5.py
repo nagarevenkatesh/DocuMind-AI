@@ -28,9 +28,9 @@ def test_phase5_e2e_hybrid_retrieval_and_rag(monkeypatch, tmp_path):
     # Configure deterministic Mock LLM for RAG service
     mock_llm = MockLLMService(
         custom_generator=lambda sys_p, usr_p: (
-            "Security Protocol SEC-HYBRID-2026-X1 is active."
+            "Security Protocol SEC-HYBRID-2026-X1 governs vector database access tokens [S1]."
             if "sec-hybrid-2026-x1" in usr_p.lower()
-            else "Deep neural networks learn non-linear representations."
+            else "Artificial neural networks learn non-linear hierarchical representations [S1]."
         )
     )
     monkeypatch.setattr(rag_service, "llm_service", mock_llm)
@@ -97,7 +97,7 @@ def test_phase5_e2e_hybrid_retrieval_and_rag(monkeypatch, tmp_path):
     )
     assert chat_res.status_code == 200
     chat_data = chat_res.json()["data"]
-    assert "SEC-HYBRID-2026-X1 is active" in chat_data["answer"]
+    assert "SEC-HYBRID-2026-X1 governs vector database access tokens" in chat_data["answer"]
     assert len(chat_data["sources"]) >= 1
     assert chat_data["sources"][0]["document_id"] == txt_doc_id
     assert chat_data["sources"][0]["filename"] == "security_policy.txt"

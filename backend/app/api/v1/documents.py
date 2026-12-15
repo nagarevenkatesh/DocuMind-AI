@@ -119,6 +119,7 @@ async def upload_document(
             file_type=ingested_doc.file_type,
             file_size_bytes=ingested_doc.file_size_bytes,
             status="PROCESSED",
+            version_number=ingested_doc.version_number,
             chunk_count=ingested_doc.chunk_count,
             chunks_preview=preview_chunks,
             message=f"Successfully processed {ingested_doc.chunk_count} chunks from '{ingested_doc.original_filename}'.",

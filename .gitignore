@@ -1,9 +1,14 @@
+
+# ==============================
 # Python
+# ==============================
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 .Python
+
+# Build and packaging
 build/
 develop-eggs/
 dist/
@@ -20,19 +25,25 @@ wheels/
 .installed.cfg
 *.egg
 
-# Virtual Environments
+# Virtual environments
 .venv/
 venv/
 ENV/
 env/
 
-# Environment Variables & Secrets
+# ==============================
+# Environment variables & secrets
+# ==============================
 .env*
 !.env.example
 *.pem
 *.key
+*.p12
+secrets/
 
-# Pytest & Coverage
+# ==============================
+# Testing and coverage
+# ==============================
 .pytest_cache/
 .coverage
 htmlcov/
@@ -41,7 +52,9 @@ htmlcov/
 coverage.xml
 *.cover
 
-# IDE & Editor files
+# ==============================
+# IDE and OS
+# ==============================
 .vscode/
 .idea/
 *.swp
@@ -50,27 +63,53 @@ coverage.xml
 .DS_Store
 Thumbs.db
 
-# Vector stores & Upload Data (local development)
-data/documents/*
-!data/documents/.gitkeep
-data/uploads/*
-!data/uploads/.gitkeep
-data/faiss/*
-!data/faiss/.gitkeep
-vectorstore/*
-!vectorstore/.gitkeep
-*.faiss
+# ==============================
+# Logs and local databases
+# ==============================
+*.log
+logs/
+*.db
+*.sqlite
+*.sqlite3
 *.dump
+*.bak
 backups/
 
+# ==============================
+# Uploaded documents and local data
+# ==============================
+data/documents/*
+!data/documents/.gitkeep
 
-# Node / Frontend (for later phases)
-node_modules/
-frontend/dist/
+data/uploads/*
+!data/uploads/.gitkeep
 
-# Generated FAISS benchmark data
+data/faiss/*
+!data/faiss/.gitkeep
+
+vectorstore/*
+!vectorstore/.gitkeep
+
+*.faiss
+
+# Backend runtime data
 backend/data/faiss_benchmark/
 backend/data/uploads/*
 !backend/data/uploads/.gitkeep
+
 backend/data/phase2-test-faiss/
 backend/data/phase2-test-uploads/
+
+# ==============================
+# Node / Frontend
+# ==============================
+node_modules/
+dist/
+build/
+
+# ==============================
+# Temporary files
+# ==============================
+*.tmp
+*.temp
+*.bak

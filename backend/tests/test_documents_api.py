@@ -5,15 +5,11 @@ import docx
 import pytest
 from httpx import AsyncClient
 
-from app.services.document_service import document_service
 
 
 @pytest.fixture(autouse=True)
 def clean_document_store():
-    """Ensure in-memory document store is clean before each test."""
-    document_service.clear()
     yield
-    document_service.clear()
 
 
 def make_pdf_bytes(text: str = "DocuMind AI PDF Integration Test") -> bytes:

@@ -1,5 +1,7 @@
 # DocuMind AI — LangGraph Agentic Workflow Specification
 
+> Implementation note: this is a bounded LangGraph state workflow, not an autonomous agent system. Current query analysis, follow-up resolution, evidence grading, and groundedness checks are deterministic heuristics. The current graph uses hybrid retrieval/reranking within the retrieval node and then validates source anchors and lexical claim overlap. It does not run an NLI entailment model or guarantee factual accuracy. See the implementation in `backend/app/graph/`.
+
 ## 1. Architectural Motivation: Why LangGraph?
 
 Traditional RAG implementations rely on linear Directed Acyclic Graphs (DAGs) or static chains (e.g., SimpleSequentialChain). These architectures suffer from critical limitations:
@@ -83,7 +85,7 @@ flowchart TD
     SufficiencyCheck -->|NO & retry >= max_retries| NodeFallback[Fallback Node]
     
     NodeGenerate --> NodeExtractCit[7. Citation Extractor]
-    NodeExtractCit --> NodeValidateFaith[8. Faithfulness Validator]
+    NodeExtractCit --> NodeValidateFaith[8. Citation + lexical support heuristic]
     
     NodeValidateFaith --> FaithCheck{Is Faithful?}
     FaithCheck -->|YES| End([__END__])

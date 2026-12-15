@@ -7,6 +7,7 @@ import documentService from '../../services/documentService';
 
 export const DocumentDetailsModal = ({ documentId, isOpen, onClose }) => {
   const [document, setDocument] = useState(null);
+  const [versions, setVersions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [copiedChunkId, setCopiedChunkId] = useState(null);
@@ -18,8 +19,12 @@ export const DocumentDetailsModal = ({ documentId, isOpen, onClose }) => {
         setLoading(true);
         setError(null);
         try {
-          const data = await documentService.getDocument(documentId);
+          const [data, versionData] = await Promise.all([
+            documentService.getDocument(documentId),
+            documentService.getDocumentVersions(documentId),
+          ]);
           setDocument(data);
+          setVersions(versionData?.items || []);
         } catch (err) {
           setError(err.message || 'Failed to load document details.');
         } finally {
@@ -29,6 +34,7 @@ export const DocumentDetailsModal = ({ documentId, isOpen, onClose }) => {
       fetchDoc();
     } else {
       setDocument(null);
+      setVersions([]);
       setActiveTab('chunks');
     }
   }, [isOpen, documentId]);
@@ -60,6 +66,10 @@ export const DocumentDetailsModal = ({ documentId, isOpen, onClose }) => {
           {/* Metadata Card */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-lg bg-slate-950 border border-slate-800 text-xs">
             <div>
+              <p className="text-[11px] text-slate-400 font-medium">Processing</p>
+              <p className={`font-semibold mt-0.5 ${document.status === 'PROCESSED' ? 'text-emerald-300' : 'text-amber-300'}`}>{document.status || 'PROCESSED'} · v{document.version_number || 1}</p>
+            </div>
+            <div>
               <p className="text-[11px] text-slate-400 font-medium">Document ID</p>
               <p className="font-mono text-slate-200 mt-0.5 truncate text-[11px]" title={document.document_id}>
                 {document.document_id}
@@ -80,6 +90,10 @@ export const DocumentDetailsModal = ({ documentId, isOpen, onClose }) => {
               <p className="font-semibold text-indigo-400 mt-0.5 font-mono">{document.chunk_count || 0}</p>
             </div>
           </div>
+
+          {document.failure_reason && <div role="alert" className="p-3 rounded-lg bg-rose-950/30 border border-rose-900/40 text-rose-300 text-xs">Processing failed ({document.failure_reason}). Use Retry processing from the document list after reviewing the original file.</div>}
+          {document.metadata?.quality_warnings?.length > 0 && <div className="p-3 rounded-lg bg-amber-950/20 border border-amber-900/40 text-amber-200 text-xs"><p className="font-semibold mb-1">Extraction warnings</p><ul className="list-disc pl-4 space-y-1">{document.metadata.quality_warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></div>}
+          {versions.length > 1 && <section className="p-3 rounded-lg bg-slate-950 border border-slate-800"><h4 className="text-xs font-semibold text-slate-200 mb-2">Version history</h4><ol className="space-y-1.5">{versions.map((version) => <li key={version.document_id} className="flex items-center justify-between text-[11px] text-slate-300"><span>v{version.version_number} · {version.file_type.toUpperCase()} · {new Date(version.upload_timestamp).toLocaleDateString()}</span><Badge variant={version.status === 'PROCESSED' ? 'success' : version.status === 'FAILED' ? 'danger' : 'warning'} size="sm">{version.status}</Badge></li>)}</ol></section>}
 
           {/* Tab Navigation */}
           <div className="flex items-center gap-2 border-b border-slate-800 pb-2">

@@ -16,6 +16,9 @@ class DocumentSummaryContent(BaseModel):
     conclusions: List[str] = Field(default_factory=list, description="Explicit conclusions reached")
     limitations_or_risks: List[str] = Field(default_factory=list, description="Identified risks, caveats, or limitations")
     action_items: List[str] = Field(default_factory=list, description="Action items or recommendations")
+    key_entities: List[str] = Field(default_factory=list, description="Important entities named in the source")
+    important_dates: List[str] = Field(default_factory=list, description="Dates explicitly stated in the source")
+    important_figures: List[str] = Field(default_factory=list, description="Quantities and figures explicitly stated in the source")
 
 
 class DocumentSummaryResponse(BaseModel):
@@ -26,6 +29,8 @@ class DocumentSummaryResponse(BaseModel):
     summary: DocumentSummaryContent = Field(..., description="Structured summary content")
     sources: List[RAGSource] = Field(default_factory=list, description="Chunk citations grounding the summary")
     total_chunks_processed: int = Field(..., description="Number of chunks analyzed")
+    generation_mode: str = Field("llm", description="llm or clearly labelled extractive fallback")
+    section: Optional[str] = Field(None, description="Requested section filter, when provided")
 
 
 class ConflictItem(BaseModel):
@@ -62,3 +67,5 @@ class DocumentComparisonResponse(BaseModel):
     conflicts_or_inconsistencies: List[ConflictItem] = Field(default_factory=list, description="Direct factual conflicts detected")
     important_changes: List[str] = Field(default_factory=list, description="Key changes or version updates")
     sources: List[RAGSource] = Field(default_factory=list, description="Citations grounding comparison findings")
+    document_findings: Dict[str, List[str]] = Field(default_factory=dict, description="Per-document findings keyed by document ID")
+    generation_mode: str = Field("llm", description="llm or explicitly labelled fallback")

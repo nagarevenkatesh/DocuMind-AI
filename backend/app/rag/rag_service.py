@@ -39,6 +39,7 @@ class RAGService:
     async def answer_question(
         self,
         query: str,
+        user_id: str,
         top_k: Optional[int] = None,
         document_id: Optional[str] = None,
         conversation_id: Optional[str] = None,
@@ -56,6 +57,8 @@ class RAGService:
             RAGResponse containing generated answer and source citations.
         """
         cleaned_query = query.strip()
+        if not user_id or not user_id.strip():
+            raise ValidationException("An authenticated user identity is required for document retrieval.")
         if not cleaned_query:
             raise ValidationException("Query string cannot be empty or whitespace.")
 
@@ -69,6 +72,7 @@ class RAGService:
 
         return await graph_rag_service.execute_rag_workflow(
             query=cleaned_query,
+            user_id=user_id,
             document_id=document_id,
             top_k=top_k,
             conversation_id=conversation_id,

@@ -16,6 +16,7 @@ class HealthResponse(BaseModel):
     environment: str = Field(..., description="Runtime environment", example="development")
     redis: Optional[str] = Field(None, description="Redis cache status ('healthy', 'unhealthy', 'disabled')", example="healthy")
     database: Optional[str] = Field(None, description="Database connection status ('healthy', 'unhealthy', 'disabled')", example="disabled")
+    upload_storage: Optional[str] = Field(None, description="Original upload volume status", example="healthy")
     vector_index: Optional[str] = Field(None, description="FAISS vector index status", example="healthy")
     bm25: Optional[str] = Field(None, description="BM25 lexical index status", example="healthy")
     services: Optional[Dict[str, str]] = Field(None, description="Detailed dictionary of individual subsystem statuses")

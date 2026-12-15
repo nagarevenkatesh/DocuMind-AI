@@ -5,15 +5,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.services.document_service import document_service
 
 
 @pytest.fixture(autouse=True)
 def clear_documents():
-    """Clear in-memory document store before each test."""
-    document_service.clear()
     yield
-    document_service.clear()
 
 
 def test_summarize_document_success(client: TestClient):

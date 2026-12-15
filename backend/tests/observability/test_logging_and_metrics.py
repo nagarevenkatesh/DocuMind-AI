@@ -79,3 +79,14 @@ def test_json_log_formatter_output():
     assert parsed["request_id"] == "req_trace_456"
     assert parsed["message"] == "System initialized successfully"
     assert "timestamp" in parsed
+
+
+def test_log_filter_sanitizes_format_arguments():
+    """Secrets passed as logging format arguments must be masked as well as message templates."""
+    record = logging.LogRecord(
+        name="test_logger", level=logging.INFO, pathname="test.py", lineno=1,
+        msg="configuration %s", args=('api_key="sensitive-value-123"',), exc_info=None,
+    )
+    RequestIdFilter().filter(record)
+    assert "sensitive-value-123" not in record.getMessage()
+    assert "[REDACTED_API_KEY]" in record.getMessage()

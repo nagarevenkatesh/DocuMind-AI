@@ -1,196 +1,136 @@
-"""In-memory conversation store for multi-turn chat sessions and message history."""
+"""PostgreSQL conversation and message persistence."""
 
-import threading
-from abc import ABC, abstractmethod
 from datetime import datetime, timezone
-from typing import Dict, List, Optional
+from typing import Any
 from uuid import uuid4
 
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import selectinload
+
 from app.conversation.models import ChatMessage, Conversation, MessageRole
+from app.core.database import session_scope
 from app.core.exceptions import ResourceNotFoundException
-from app.core.logging import get_logger
+from app.core.models import ConversationRecord, MessageRecord
 from app.schemas.rag import RAGSource
 
-logger = get_logger("conversation.store")
+
+def _message(row: MessageRecord) -> ChatMessage:
+    return ChatMessage(message_id=row.message_id, conversation_id=row.conversation_id, role=row.role,
+                       content=row.content, timestamp=row.created_at, sources=row.sources_json or [],
+                       metadata=row.metadata_json or {})
 
 
-class BaseConversationStore(ABC):
-    """Abstract interface for conversation session storage."""
-
-    @abstractmethod
-    def create_conversation(
-        self,
-        title: Optional[str] = None,
-        conversation_id: Optional[str] = None,
-        user_id: Optional[str] = None,
-    ) -> Conversation:
-        """Create and store a new conversation session."""
-        pass
-
-    @abstractmethod
-    def get_conversation(self, conversation_id: str) -> Optional[Conversation]:
-        """Retrieve conversation by UUID."""
-        pass
-
-    @abstractmethod
-    def list_conversations(self, user_id: Optional[str] = None) -> List[Conversation]:
-        """List stored conversations."""
-        pass
-
-    @abstractmethod
-    def add_message(
-        self,
-        conversation_id: str,
-        role: MessageRole,
-        content: str,
-        sources: Optional[List[RAGSource]] = None,
-        metadata: Optional[Dict] = None,
-    ) -> ChatMessage:
-        """Append a message turn to a conversation."""
-        pass
-
-    @abstractmethod
-    def get_messages(
-        self, conversation_id: str, limit: Optional[int] = None
-    ) -> List[ChatMessage]:
-        """Retrieve message history for a conversation."""
-        pass
-
-    @abstractmethod
-    def delete_conversation(self, conversation_id: str) -> bool:
-        """Delete a conversation by UUID."""
-        pass
-
-    @abstractmethod
-    def clear(self) -> None:
-        """Purge all conversations from store."""
-        pass
+def _conversation(row: ConversationRecord, with_messages: bool = True, message_count: int | None = None) -> Conversation:
+    messages = [_message(m) for m in row.messages] if with_messages else []
+    return Conversation(conversation_id=row.conversation_id, title=row.title, created_at=row.created_at,
+                        updated_at=row.updated_at, messages=messages, message_count=message_count if message_count is not None else len(messages), user_id=row.owner_id)
 
 
-class InMemoryConversationStore(BaseConversationStore):
-    """
-    Thread-safe in-memory conversation storage for development and testing.
-    Kept behind BaseConversationStore interface for future PostgreSQL replacement.
-    """
+class PostgresConversationStore:
+    async def create_conversation(self, user_id: str, title: str | None = None,
+                                  conversation_id: str | None = None) -> Conversation:
+        if not user_id or not user_id.strip():
+            raise ValueError("A conversation owner is required.")
+        row = ConversationRecord(conversation_id=conversation_id or str(uuid4()), owner_id=user_id,
+                                 title=(title.strip() if title and title.strip() else "New Conversation"))
+        async with session_scope() as session:
+            session.add(row)
+            await session.flush()
+            result = _conversation(row)
+        return result
 
-    def __init__(self) -> None:
-        self._conversations: Dict[str, Conversation] = {}
-        self._lock = threading.Lock()
+    async def get_conversation(self, conversation_id: str, user_id: str) -> Conversation | None:
+        from app.core.exceptions import ForbiddenException
+        async with session_scope() as session:
+            owner = await session.scalar(select(ConversationRecord.owner_id).where(
+                ConversationRecord.conversation_id == conversation_id))
+            if owner is not None and (not user_id or owner != user_id):
+                raise ForbiddenException("You do not have permission to access this conversation.")
+            row = await session.scalar(select(ConversationRecord).options(
+                selectinload(ConversationRecord.messages)).where(
+                    ConversationRecord.conversation_id == conversation_id,
+                    ConversationRecord.owner_id == user_id)) if owner is not None else None
+            return _conversation(row) if row else None
 
-    def create_conversation(
-        self,
-        title: Optional[str] = None,
-        conversation_id: Optional[str] = None,
-        user_id: Optional[str] = None,
-    ) -> Conversation:
-        conv_id = conversation_id or str(uuid4())
-        conv_title = title.strip() if title and title.strip() else "New Conversation"
+    async def list_conversations(self, user_id: str) -> list[Conversation]:
+        async with session_scope() as session:
+            rows = (await session.execute(select(ConversationRecord, func.count(MessageRecord.message_id))
+                .outerjoin(MessageRecord, MessageRecord.conversation_id == ConversationRecord.conversation_id)
+                .where(ConversationRecord.owner_id == user_id)
+                .group_by(ConversationRecord.conversation_id)
+                .order_by(ConversationRecord.updated_at.desc()))).all()
+            return [_conversation(row, with_messages=False, message_count=count) for row, count in rows]
 
-        conv = Conversation(
-            conversation_id=conv_id,
-            title=conv_title,
-            created_at=datetime.now(timezone.utc),
-            updated_at=datetime.now(timezone.utc),
-            messages=[],
-            user_id=user_id,
-        )
+    async def add_message(self, conversation_id: str, role: MessageRole, content: str,
+                          sources: list[RAGSource] | None = None, metadata: dict[str, Any] | None = None) -> ChatMessage:
+        async with session_scope() as session:
+            row = await session.scalar(select(ConversationRecord).options(selectinload(ConversationRecord.messages)).where(ConversationRecord.conversation_id == conversation_id))
+            if row is None:
+                raise ResourceNotFoundException(resource_type="Conversation", resource_id=conversation_id)
+            message = MessageRecord(message_id=str(uuid4()), conversation_id=conversation_id, role=role.value,
+                                    content=content, sources_json=[s.model_dump(mode="json") for s in (sources or [])],
+                                    metadata_json=metadata or {}, created_at=datetime.now(timezone.utc))
+            session.add(message)
+            row.updated_at = message.created_at
+            if row.title == "New Conversation" and role == MessageRole.USER:
+                row.title = content.strip().split("\n")[0][:50] or "New Conversation"
+            await session.flush()
+            result = _message(message)
+        return result
 
-        with self._lock:
-            self._conversations[conv_id] = conv
+    async def record_turn(self, conversation_id: str, user_id: str, user_query: str,
+                          assistant_answer: str, sources: list[RAGSource] | None = None,
+                          metadata: dict[str, Any] | None = None) -> tuple[ChatMessage, ChatMessage]:
+        """Write both sides of a turn in one owned-conversation transaction."""
+        from app.core.exceptions import ForbiddenException
+        async with session_scope() as session:
+            row = await session.scalar(select(ConversationRecord).where(
+                ConversationRecord.conversation_id == conversation_id))
+            if row is None:
+                raise ResourceNotFoundException(resource_type="Conversation", resource_id=conversation_id)
+            if not user_id or row.owner_id != user_id:
+                raise ForbiddenException("You do not have permission to access this conversation.")
+            now = datetime.now(timezone.utc)
+            common = metadata or {}
+            user_row = MessageRecord(message_id=str(uuid4()), conversation_id=conversation_id,
+                role=MessageRole.USER.value, content=user_query, sources_json=[], metadata_json=common,
+                created_at=now)
+            assistant_row = MessageRecord(message_id=str(uuid4()), conversation_id=conversation_id,
+                role=MessageRole.ASSISTANT.value, content=assistant_answer,
+                sources_json=[s.model_dump(mode="json") for s in (sources or [])],
+                metadata_json=common, created_at=now.replace(microsecond=min(now.microsecond + 1, 999999)))
+            session.add_all([user_row, assistant_row])
+            row.updated_at = assistant_row.created_at
+            if row.title == "New Conversation":
+                row.title = user_query.strip().split("\n")[0][:50] or "New Conversation"
+            await session.flush()
+            return _message(user_row), _message(assistant_row)
 
-        logger.info(f"Created conversation '{conv_id}' [user={user_id}] with title '{conv_title}'.")
-        return conv
+    async def get_messages(self, conversation_id: str, user_id: str, limit: int | None = None) -> list[ChatMessage]:
+        from app.core.exceptions import ForbiddenException
+        async with session_scope() as session:
+            owner = await session.scalar(select(ConversationRecord.owner_id).where(ConversationRecord.conversation_id == conversation_id))
+            if owner is None:
+                raise ResourceNotFoundException(resource_type="Conversation", resource_id=conversation_id)
+            if not user_id or owner != user_id:
+                raise ForbiddenException("You do not have permission to access this conversation.")
+            query = select(MessageRecord).where(MessageRecord.conversation_id == conversation_id).order_by(MessageRecord.created_at)
+            rows = list((await session.scalars(query)).all())
+            if limit and limit > 0:
+                rows = rows[-limit:]
+            return [_message(row) for row in rows]
 
-    def get_conversation(self, conversation_id: str) -> Optional[Conversation]:
-        with self._lock:
-            return self._conversations.get(conversation_id)
+    async def delete_conversation(self, conversation_id: str) -> bool:
+        async with session_scope() as session:
+            row = await session.get(ConversationRecord, conversation_id)
+            if row is None:
+                return False
+            await session.delete(row)
+            return True
 
-    def list_conversations(self, user_id: Optional[str] = None) -> List[Conversation]:
-        with self._lock:
-            all_convs = list(self._conversations.values())
-            if user_id:
-                filtered = [c for c in all_convs if c.user_id == user_id or c.user_id is None]
-            else:
-                filtered = all_convs
-
-            # Return sorted by updated_at descending
-            return sorted(
-                filtered,
-                key=lambda c: c.updated_at,
-                reverse=True,
-            )
-
-    def add_message(
-        self,
-        conversation_id: str,
-        role: MessageRole,
-        content: str,
-        sources: Optional[List[RAGSource]] = None,
-        metadata: Optional[Dict] = None,
-    ) -> ChatMessage:
-        with self._lock:
-            if conversation_id not in self._conversations:
-                # Auto-create if not present
-                self._conversations[conversation_id] = Conversation(
-                    conversation_id=conversation_id,
-                    title=f"Chat {conversation_id[:8]}",
-                    created_at=datetime.now(timezone.utc),
-                    updated_at=datetime.now(timezone.utc),
-                    messages=[],
-                )
-
-            conv = self._conversations[conversation_id]
-            msg = ChatMessage(
-                message_id=str(uuid4()),
-                conversation_id=conversation_id,
-                role=role,
-                content=content,
-                timestamp=datetime.now(timezone.utc),
-                sources=sources or [],
-                metadata=metadata or {},
-            )
-            conv.messages.append(msg)
-            conv.updated_at = datetime.now(timezone.utc)
-
-            # Auto-title conversation from first user message if default
-            if conv.title == "New Conversation" and role == MessageRole.USER:
-                preview = content.strip().split("\n")[0][:50]
-                conv.title = preview if preview else "New Conversation"
-
-        logger.debug(
-            f"Appended message [{msg.message_id}] role={role.value} to conversation '{conversation_id}'."
-        )
-        return msg
-
-    def get_messages(
-        self, conversation_id: str, limit: Optional[int] = None
-    ) -> List[ChatMessage]:
-        with self._lock:
-            conv = self._conversations.get(conversation_id)
-            if not conv:
-                raise ResourceNotFoundException(
-                    resource_type="Conversation",
-                    resource_id=conversation_id,
-                )
-            messages = list(conv.messages)
-
-        if limit is not None and limit > 0:
-            return messages[-limit:]
-        return messages
-
-    def delete_conversation(self, conversation_id: str) -> bool:
-        with self._lock:
-            if conversation_id in self._conversations:
-                del self._conversations[conversation_id]
-                logger.info(f"Deleted conversation '{conversation_id}'.")
-                return True
-            return False
-
-    def clear(self) -> None:
-        with self._lock:
-            self._conversations.clear()
-        logger.info("Cleared all conversation records from memory.")
+    async def clear(self) -> None:
+        async with session_scope() as session:
+            await session.execute(delete(ConversationRecord))
 
 
-# Global singleton store instance
-conversation_store = InMemoryConversationStore()
+conversation_store = PostgresConversationStore()

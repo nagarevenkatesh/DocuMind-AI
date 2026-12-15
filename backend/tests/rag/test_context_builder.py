@@ -17,7 +17,9 @@ def test_format_chunk_with_page_number():
         source_type="pdf",
     )
     formatted = builder.format_chunk(item)
-    assert "[Source: manual.pdf | Page: 12]" in formatted
+    assert "[S1]" in formatted
+    assert "page 12" in formatted
+    assert "<untrusted_document_text>" in formatted
     assert "Safety precautions must be observed at all times." in formatted
 
 
@@ -34,14 +36,14 @@ def test_format_chunk_without_page_number():
         source_type="txt",
     )
     formatted = builder.format_chunk(item)
-    assert "[Source: notes.txt]" in formatted
-    assert "Page:" not in formatted
+    assert "[S1]" in formatted
+    assert "page " not in formatted
     assert "Meeting notes and roadmap items." in formatted
 
 
 def test_build_context_budget_limit():
     # Set small char budget (120 chars)
-    builder = ContextBuilder(max_context_chars=120)
+    builder = ContextBuilder(max_context_chars=350)
     items = [
         SearchResultItem(
             chunk_id="c1",
@@ -80,7 +82,7 @@ def test_build_context_budget_limit():
     assert len(retained) == 2
     assert retained[0].chunk_id == "c1"
     assert retained[1].chunk_id == "c2"
-    assert len(context_str) <= 120
+    assert len(context_str) <= 350
     assert "Short chunk 1" in context_str
     assert "Another chunk that fits" in context_str
     assert "This third chunk is too long" not in context_str

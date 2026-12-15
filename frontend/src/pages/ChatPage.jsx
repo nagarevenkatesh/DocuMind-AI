@@ -81,6 +81,11 @@ export const ChatPage = () => {
               role: m.role,
               content: m.content,
               sources: m.sources,
+              grounded: m.metadata?.grounded,
+              is_fallback: m.metadata?.is_fallback,
+              generation_mode: m.metadata?.generation_mode,
+              generation_message: m.metadata?.generation_message,
+              citation_valid: m.metadata?.citation_valid,
             }))
           );
         }
@@ -142,6 +147,8 @@ export const ChatPage = () => {
         grounded: response.grounded,
         resolved_query: response.resolved_query,
         is_fallback: response.is_fallback,
+        generation_mode: response.generation_mode,
+        generation_message: response.generation_message,
       };
 
       setMessages((prev) => [...prev, assistantMsg]);

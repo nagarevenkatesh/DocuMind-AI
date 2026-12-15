@@ -42,6 +42,7 @@ class HybridRetriever:
     def search(
         self,
         query: str,
+        user_id: str,
         top_k: Optional[int] = None,
         document_id: Optional[str] = None,
         semantic_k: Optional[int] = None,
@@ -63,6 +64,8 @@ class HybridRetriever:
         effective_top_k = (
             top_k if top_k is not None else self.settings.FINAL_TOP_K
         )
+        if not user_id or not user_id.strip():
+            return []
         effective_semantic_k = (
             semantic_k if semantic_k is not None else self.settings.SEMANTIC_CANDIDATE_K
         )
@@ -71,13 +74,14 @@ class HybridRetriever:
         )
 
         logger.info(
-            f"Executing hybrid search for query='{query[:50]}...' "
-            f"(sem_k={effective_semantic_k}, kw_k={effective_keyword_k}, final_top_k={effective_top_k})"
+            "Executing hybrid search (query_chars=%s, sem_k=%s, kw_k=%s, final_top_k=%s).",
+            len(query), effective_semantic_k, effective_keyword_k, effective_top_k,
         )
 
         # Stage 1: Dense Semantic Candidate Retrieval
         semantic_candidates = self.semantic_retriever.retrieve(
             query=query,
+            user_id=user_id,
             top_k=effective_semantic_k,
             document_id=document_id,
         )
@@ -85,14 +89,20 @@ class HybridRetriever:
         # Stage 2: Sparse Lexical BM25 Candidate Retrieval
         keyword_candidates = self.keyword_retriever.retrieve(
             query=query,
+            user_id=user_id,
             top_k=effective_keyword_k,
             document_id=document_id,
         )
 
         # Stage 3: Candidate Deduplication, Normalization & Fusion
+        authorized_candidates = lambda items: [
+            item for item in items
+            if item.user_id == user_id
+            and item.metadata.get("user_id", item.user_id) == user_id
+        ]
         fused_candidates = self.fusion_engine.fuse(
-            semantic_candidates=semantic_candidates,
-            keyword_candidates=keyword_candidates,
+            semantic_candidates=authorized_candidates(semantic_candidates),
+            keyword_candidates=authorized_candidates(keyword_candidates),
         )
 
         if not fused_candidates:
@@ -105,6 +115,7 @@ class HybridRetriever:
             candidates=fused_candidates,
             top_k=effective_top_k,
         )
+        reranked_results = authorized_candidates(reranked_results)
 
         logger.info(f"Hybrid search returned {len(reranked_results)} final results.")
         return reranked_results

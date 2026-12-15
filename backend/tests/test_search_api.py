@@ -3,18 +3,11 @@
 import pytest
 from httpx import AsyncClient
 
-from app.services.document_service import document_service
-from app.vectorstore.manager import vector_store_manager
 
 
 @pytest.fixture(autouse=True)
 def clean_all_stores():
-    """Ensure in-memory document store and vector store are clean before each test."""
-    document_service.clear()
-    vector_store_manager.clear()
     yield
-    document_service.clear()
-    vector_store_manager.clear()
 
 
 @pytest.mark.asyncio

@@ -8,14 +8,11 @@ services:
   # ----------------------------------------------------------------------------
   postgres:
     image: postgres:16-alpine
-    container_name: documind-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-documind}
       POSTGRES_USER: ${POSTGRES_USER:-documind_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-documind_password}
-    ports:
-      - "5432:5432"
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a unique strong password}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -32,19 +29,30 @@ services:
   # ----------------------------------------------------------------------------
   redis:
     image: redis:7-alpine
-    container_name: documind-redis
+    profiles: ["cache"]
     restart: unless-stopped
     command: redis-server --save "" --appendonly no
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 5s
+    networks:
+      - documind_network
+
+  # Run schema changes once, after PostgreSQL accepts connections and before API startup.
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-documind_user}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a unique strong password}@postgres:5432/${POSTGRES_DB:-documind}
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks:
       - documind_network
 
@@ -55,34 +63,64 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: documind-backend
     restart: unless-stopped
     environment:
       ENVIRONMENT: production
       DEBUG: "false"
       LOG_LEVEL: INFO
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-documind_user}:${POSTGRES_PASSWORD:-documind_password}@postgres:5432/${POSTGRES_DB:-documind}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-documind_user}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a unique strong password}@postgres:5432/${POSTGRES_DB:-documind}
       DATABASE_POOL_SIZE: 10
-      REDIS_ENABLED: "true"
+      DATABASE_MAX_OVERFLOW: ${DATABASE_MAX_OVERFLOW:-5}
+      DATABASE_POOL_TIMEOUT_SECONDS: ${DATABASE_POOL_TIMEOUT_SECONDS:-10}
+      DATABASE_CONNECT_TIMEOUT_SECONDS: ${DATABASE_CONNECT_TIMEOUT_SECONDS:-5}
+      REDIS_ENABLED: ${REDIS_ENABLED:-false}
       REDIS_URL: redis://redis:6379/0
       REDIS_TTL_SECONDS: 3600
       FAISS_INDEX_DIR: /app/data/faiss
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-documind-production-secret-key-2026-change-me}
-      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
-      LLM_MODEL: ${LLM_MODEL:-llama-3.1-8b-instant}
+      UPLOAD_STORAGE_DIR: /app/data/uploads
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY to a random value of at least 32 characters}
+      DEMO_ACCOUNT_ENABLED: "false"
+      MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-20}
+      MAX_CONCURRENT_UPLOADS: ${MAX_CONCURRENT_UPLOADS:-2}
+      OCR_ENABLED: ${OCR_ENABLED:-false}
+      OCR_TESSERACT_LANG: ${OCR_TESSERACT_LANG:-eng}
+      OCR_TESSERACT_PSM: ${OCR_TESSERACT_PSM:-3}
+      OCR_TIMEOUT_SECONDS: ${OCR_TIMEOUT_SECONDS:-30}
+      LLM_PROVIDER: ${LLM_PROVIDER:?Set LLM_PROVIDER to a real provider}
+      LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-120b}
       LLM_API_KEY: ${LLM_API_KEY:-}
-      CORS_ORIGINS: '["http://localhost","http://localhost:80","http://localhost:5173","http://127.0.0.1","http://127.0.0.1:80","http://127.0.0.1:5173"]'
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-30}
+      LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-2}
+      LLM_MAX_CONTEXT_TOKENS: ${LLM_MAX_CONTEXT_TOKENS:-6000}
+      LLM_RETRY_BACKOFF_SECONDS: ${LLM_RETRY_BACKOFF_SECONDS:-0.5}
+      LLM_EXTRACTIVE_FALLBACK_ENABLED: ${LLM_EXTRACTIVE_FALLBACK_ENABLED:-true}
+      MAX_INTELLIGENCE_INPUT_CHARS: ${MAX_INTELLIGENCE_INPUT_CHARS:-250000}
+      MAX_COMPARISON_DOCUMENTS: ${MAX_COMPARISON_DOCUMENTS:-5}
+      CORS_ORIGINS: "${CORS_ORIGINS:-[]}"
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      METRICS_ENABLED: ${METRICS_ENABLED:-false}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      HF_HOME: /app/data/models
+      REQUEST_TIMEOUT_SECONDS: ${REQUEST_TIMEOUT_SECONDS:-60}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${BACKEND_HOST_PORT:-8000}:8000"
     volumes:
       - backend_faiss_data:/app/data/faiss
+      - backend_upload_data:/app/data/uploads
+      - backend_model_cache:/app/data/models
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    stop_grace_period: 40s
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health/live"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health/ready"]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -97,16 +135,22 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: documind-frontend
     restart: unless-stopped
     ports:
-      - "80:80"
-      - "5173:80"
+      - "127.0.0.1:${FRONTEND_HOST_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    stop_grace_period: 20s
     depends_on:
       backend:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:80/"]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8080/"]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -120,10 +164,12 @@ services:
 volumes:
   postgres_data:
     name: documind_postgres_data
-  redis_data:
-    name: documind_redis_data
   backend_faiss_data:
     name: documind_backend_faiss_data
+  backend_upload_data:
+    name: documind_backend_upload_data
+  backend_model_cache:
+    name: documind_backend_model_cache
 
 # ------------------------------------------------------------------------------
 # Internal Container Network

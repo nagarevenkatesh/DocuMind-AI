@@ -74,7 +74,7 @@ class CacheService:
 
         except (RedisError, Exception) as err:
             self._errors += 1
-            logger.warning(f"Redis get error for key '{key}' (failing open): {err}")
+            logger.warning("Redis get failed open (%s).", type(err).__name__)
             return None
 
     async def set(
@@ -104,7 +104,7 @@ class CacheService:
 
         except (RedisError, Exception) as err:
             self._errors += 1
-            logger.warning(f"Redis set error for key '{key}' (failing open): {err}")
+            logger.warning("Redis set failed open (%s).", type(err).__name__)
             return False
 
     async def delete(self, key: str) -> bool:
@@ -122,7 +122,7 @@ class CacheService:
 
         except (RedisError, Exception) as err:
             self._errors += 1
-            logger.warning(f"Redis delete error for key '{key}': {err}")
+            logger.warning("Redis delete failed (%s).", type(err).__name__)
             return False
 
     async def delete_pattern(self, pattern: str) -> int:
@@ -151,7 +151,7 @@ class CacheService:
 
         except (RedisError, Exception) as err:
             self._errors += 1
-            logger.warning(f"Redis delete_pattern error for pattern '{pattern}': {err}")
+            logger.warning("Redis pattern invalidation failed (%s).", type(err).__name__)
             return 0
 
     async def invalidate_all_rag_cache(self) -> int:

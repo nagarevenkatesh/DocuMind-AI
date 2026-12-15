@@ -5,7 +5,9 @@ import documentService from '../../services/documentService';
 
 export const DocumentUpload = ({ onUploadSuccess }) => {
   const [dragActive, setDragActive] = useState(false);
-  const [selectedFile, setSelectedFile] = useState(null);
+  const [selectedFiles, setSelectedFiles] = useState([]);
+  const [uploadingFileIndex, setUploadingFileIndex] = useState(0);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState(null);
   const [uploadSuccess, setUploadSuccess] = useState(false);
@@ -14,13 +16,13 @@ export const DocumentUpload = ({ onUploadSuccess }) => {
   const [chunkOverlap, setChunkOverlap] = useState(150);
   const fileInputRef = useRef(null);
 
-  const allowedExtensions = ['pdf', 'docx', 'txt', 'md', 'csv'];
+  const allowedExtensions = ['pdf', 'docx', 'txt', 'md', 'csv', 'xlsx', 'pptx', 'png', 'jpg', 'jpeg', 'tif', 'tiff'];
 
   const validateFile = (file) => {
     if (!file) return false;
     const ext = file.name.split('.').pop()?.toLowerCase();
     if (!allowedExtensions.includes(ext)) {
-      setError(`Unsupported format '.${ext}'. Supported: .pdf, .docx, .txt, .md, .csv`);
+      setError(`Unsupported format '.${ext}'. Supported: PDF, DOCX, TXT, Markdown, CSV, XLSX, PPTX, PNG, JPG, and TIFF.`);
       return false;
     }
     if (file.size > 20 * 1024 * 1024) {
@@ -45,10 +47,10 @@ export const DocumentUpload = ({ onUploadSuccess }) => {
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const file = e.dataTransfer.files[0];
-      if (validateFile(file)) {
-        setSelectedFile(file);
+    if (e.dataTransfer.files && e.dataTransfer.files.length) {
+      const files = Array.from(e.dataTransfer.files);
+      if (files.every(validateFile)) {
+        setSelectedFiles(files);
         setUploadSuccess(false);
       }
     }
@@ -56,34 +58,41 @@ export const DocumentUpload = ({ onUploadSuccess }) => {
 
   const handleChange = (e) => {
     e.preventDefault();
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      if (validateFile(file)) {
-        setSelectedFile(file);
+    if (e.target.files && e.target.files.length) {
+      const files = Array.from(e.target.files);
+      if (files.every(validateFile)) {
+        setSelectedFiles(files);
         setUploadSuccess(false);
       }
     }
   };
 
   const handleUpload = async () => {
-    if (!selectedFile) return;
+    if (!selectedFiles.length) return;
     setIsUploading(true);
     setError(null);
     setUploadSuccess(false);
 
     try {
-      const result = await documentService.uploadDocument(
-        selectedFile,
-        chunkSize !== 1000 ? chunkSize : null,
-        chunkOverlap !== 150 ? chunkOverlap : null
-      );
-      setSelectedFile(null);
+      const results = [];
+      for (let index = 0; index < selectedFiles.length; index += 1) {
+        setUploadingFileIndex(index + 1);
+        setUploadProgress(0);
+        results.push(await documentService.uploadDocument(
+          selectedFiles[index],
+          chunkSize !== 1000 ? chunkSize : null,
+          chunkOverlap !== 150 ? chunkOverlap : null,
+          (loaded, total) => setUploadProgress(total ? Math.round((loaded / total) * 100) : 0)
+        ));
+      }
+      setSelectedFiles([]);
       setUploadSuccess(true);
       setTimeout(() => setUploadSuccess(false), 4000);
       if (fileInputRef.current) fileInputRef.current.value = '';
-      if (onUploadSuccess) onUploadSuccess(result);
+      if (onUploadSuccess) onUploadSuccess(results);
     } catch (err) {
-      setError(err.message || 'Upload and chunking failed. Please verify document contents.');
+      setSelectedFiles((files) => files.slice(Math.max(0, uploadingFileIndex - 1)));
+      setError(err.message || 'Upload or processing failed. Check the file and retry.');
     } finally {
       setIsUploading(false);
     }
@@ -159,7 +168,7 @@ export const DocumentUpload = ({ onUploadSuccess }) => {
         className={`border border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors duration-150 ${
           dragActive
             ? 'border-indigo-500 bg-indigo-950/20'
-            : selectedFile
+          : selectedFiles.length
             ? 'border-indigo-500/50 bg-slate-950'
             : 'border-slate-800 hover:border-slate-700 bg-slate-950/60'
         }`}
@@ -167,7 +176,8 @@ export const DocumentUpload = ({ onUploadSuccess }) => {
         <input
           ref={fileInputRef}
           type="file"
-          accept=".pdf,.docx,.txt,.md,.csv"
+          accept=".pdf,.docx,.txt,.md,.csv,.xlsx,.pptx,.png,.jpg,.jpeg,.tif,.tiff"
+          multiple
           onChange={handleChange}
           className="hidden"
         />
@@ -175,24 +185,22 @@ export const DocumentUpload = ({ onUploadSuccess }) => {
         <div className="flex flex-col items-center justify-center gap-1.5">
           <UploadCloud className="w-6 h-6 text-slate-400 mb-1" />
           <p className="text-xs font-medium text-slate-200">
-            {selectedFile ? selectedFile.name : 'Click to select or drag and drop a file'}
+            {selectedFiles.length ? `${selectedFiles.length} file${selectedFiles.length === 1 ? '' : 's'} selected` : 'Click to select or drag and drop files'}
           </p>
           <p className="text-[11px] text-slate-500">
-            Supported formats: PDF, DOCX, TXT, Markdown, CSV (up to 20MB)
+            PDF, DOCX, TXT, Markdown, CSV, XLSX, PPTX, PNG, JPG, TIFF (up to 20MB each)
           </p>
         </div>
       </div>
 
       {/* Selected File Details & Upload Action */}
-      {selectedFile && (
+      {selectedFiles.length > 0 && (
         <div className="mt-3 flex flex-col sm:flex-row items-center justify-between gap-3 p-3 rounded-lg bg-slate-950 border border-slate-800">
           <div className="flex items-center gap-2.5 min-w-0">
             <File className="w-4 h-4 text-indigo-400 shrink-0" />
             <div className="min-w-0">
-              <p className="text-xs font-medium text-slate-200 truncate">{selectedFile.name}</p>
-              <p className="text-[10px] text-slate-400 font-mono">
-                {(selectedFile.size / 1024).toFixed(1)} KB • {selectedFile.name.split('.').pop()?.toUpperCase()}
-              </p>
+              <p className="text-xs font-medium text-slate-200 truncate">{selectedFiles.map((file) => file.name).join(', ')}</p>
+              <p className="text-[10px] text-slate-400 font-mono">{selectedFiles.length} file(s), processed one at a time</p>
             </div>
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -203,11 +211,11 @@ export const DocumentUpload = ({ onUploadSuccess }) => {
               onClick={handleUpload}
               className="flex-1 sm:flex-none"
             >
-              Start Ingestion
+              {isUploading ? `Uploading ${uploadingFileIndex}/${selectedFiles.length} · ${uploadProgress}%` : `Upload ${selectedFiles.length} file${selectedFiles.length === 1 ? '' : 's'}`}
             </Button>
             <button
               onClick={() => {
-                setSelectedFile(null);
+                setSelectedFiles([]);
                 if (fileInputRef.current) fileInputRef.current.value = '';
               }}
               disabled={isUploading}
@@ -217,6 +225,7 @@ export const DocumentUpload = ({ onUploadSuccess }) => {
               <X className="w-4 h-4" />
             </button>
           </div>
+          {isUploading && <p className="w-full text-[10px] text-slate-400 sm:text-right">The server continues extraction and indexing before the request completes.</p>}
         </div>
       )}
 

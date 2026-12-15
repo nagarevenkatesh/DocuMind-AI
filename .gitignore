@@ -27,9 +27,8 @@ ENV/
 env/
 
 # Environment Variables & Secrets
-.env
-.env.local
-.env.*.local
+.env*
+!.env.example
 *.pem
 *.key
 
@@ -54,11 +53,15 @@ Thumbs.db
 # Vector stores & Upload Data (local development)
 data/documents/*
 !data/documents/.gitkeep
+data/uploads/*
+!data/uploads/.gitkeep
 data/faiss/*
 !data/faiss/.gitkeep
 vectorstore/*
 !vectorstore/.gitkeep
 *.faiss
+*.dump
+backups/
 
 
 # Node / Frontend (for later phases)
@@ -67,3 +70,7 @@ frontend/dist/
 
 # Generated FAISS benchmark data
 backend/data/faiss_benchmark/
+backend/data/uploads/*
+!backend/data/uploads/.gitkeep
+backend/data/phase2-test-faiss/
+backend/data/phase2-test-uploads/

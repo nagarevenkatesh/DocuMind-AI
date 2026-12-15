@@ -66,6 +66,7 @@ async def test_evaluate_context_node():
     cand = RetrievalCandidate(
         chunk_id="chunk-1",
         document_id="doc-1",
+        user_id="user-test",
         filename="policy.pdf",
         page_number=1,
         chunk_index=0,
@@ -94,11 +95,19 @@ async def test_check_groundedness_node():
     nodes = RAGGraphNodes()
 
     # Grounded answer
+    cand = RetrievalCandidate(
+        chunk_id="chunk-grounded", document_id="doc-grounded", user_id="user-test",
+        filename="policy.pdf", chunk_index=0,
+        content="Under the policy, employees receive 18 days of annual paid leave.", score=0.9,
+    )
     grounded_state: RAGGraphState = {
-        "answer": "Employees receive 18 days of annual paid leave.",
+        "answer": "Employees receive 18 days of annual paid leave. [S1]",
         "context": "Under the policy, employees receive 18 days of annual paid leave.",
+        "context_candidates": [cand],
         "trace": [],
     }
+    validation = nodes.validate_citations_node(grounded_state)
+    grounded_state.update(validation)
     res_grounded = nodes.check_groundedness_node(grounded_state)
     assert res_grounded["grounded"] is True
 

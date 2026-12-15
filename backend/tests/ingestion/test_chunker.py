@@ -89,3 +89,18 @@ def test_chunker_overlap_safety():
     """Verify overlap cannot equal or exceed chunk_size."""
     chunker = RecursiveCharacterChunker(chunk_size=100, chunk_overlap=150)
     assert chunker.chunk_overlap < chunker.chunk_size
+
+
+def test_structured_blocks_preserve_sheet_metadata_and_do_not_cross_sheets():
+    chunker = RecursiveCharacterChunker(chunk_size=80, chunk_overlap=10)
+    first = "## Sheet A\n" + "Alpha value " * 10
+    second = "## Sheet B\n" + "Beta value " * 10
+    text = first + "\n\n" + second
+    pages = [
+        ExtractedPage(page_number=1, text=first, char_start=0, char_end=len(first), metadata={"sheet_name": "A"}),
+        ExtractedPage(page_number=2, text=second, char_start=len(first) + 2, char_end=len(text), metadata={"sheet_name": "B"}),
+    ]
+    chunks = chunker.chunk_document(text, "doc", "book.xlsx", "xlsx", pages=pages)
+    assert chunks
+    assert all(chunk.metadata["sheet_name"] in {"A", "B"} for chunk in chunks)
+    assert all(not ("Alpha value" in chunk.content and "Beta value" in chunk.content) for chunk in chunks)

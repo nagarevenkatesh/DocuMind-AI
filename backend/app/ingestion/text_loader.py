@@ -38,7 +38,7 @@ class TextDocumentLoader(BaseDocumentLoader):
             EmptyDocumentException: If text file contains only whitespace.
             CorruptedFileException: If decoding fails across all attempted encodings.
         """
-        logger.info(f"Loading plain text document: '{filename}' ({len(file_bytes)} bytes)")
+        logger.info(f"Loading plain text document ({len(file_bytes)} bytes).")
 
         decoded_text = None
         used_encoding = None
@@ -52,7 +52,7 @@ class TextDocumentLoader(BaseDocumentLoader):
                 continue
 
         if decoded_text is None:
-            logger.error(f"Failed to decode text file '{filename}' with any standard encoding.")
+            logger.error("Failed to decode text file with any standard encoding.")
             raise CorruptedFileException(
                 f"Unable to decode text file '{filename}'. Please ensure the file is encoded in standard UTF-8."
             )
@@ -60,10 +60,10 @@ class TextDocumentLoader(BaseDocumentLoader):
         cleaned_text = TextCleaner.clean(decoded_text)
 
         if not cleaned_text:
-            logger.warning(f"Text file '{filename}' contains no printable characters.")
+            logger.warning("Text file contains no printable characters.")
             raise EmptyDocumentException(f"The text file '{filename}' is empty or contains only whitespace.")
 
-        logger.info(f"Text file loaded successfully: '{filename}' (encoding: {used_encoding}, {len(cleaned_text)} chars)")
+        logger.info(f"Text file loaded successfully (encoding: {used_encoding}, {len(cleaned_text)} chars).")
 
         pages = [
             ExtractedPage(

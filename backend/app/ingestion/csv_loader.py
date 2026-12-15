@@ -39,7 +39,7 @@ class CsvDocumentLoader(BaseDocumentLoader):
             EmptyDocumentException: If CSV is empty or has only headers.
             CorruptedFileException: If CSV parsing fails completely.
         """
-        logger.info(f"Loading CSV document: '{filename}' ({len(file_bytes)} bytes)")
+        logger.info(f"Loading CSV document ({len(file_bytes)} bytes).")
 
         decoded_text = None
         used_encoding = None
@@ -122,7 +122,7 @@ class CsvDocumentLoader(BaseDocumentLoader):
                 raise EmptyDocumentException(f"No extractable text found in CSV data rows for '{filename}'.")
 
             logger.info(
-                f"CSV extraction successful: '{filename}' ({len(headers)} columns, "
+                f"CSV extraction successful ({len(headers)} columns, "
                 f"{len(data_rows)} data rows, delimiter: '{delimiter}')"
             )
 
@@ -141,5 +141,5 @@ class CsvDocumentLoader(BaseDocumentLoader):
         except EmptyDocumentException:
             raise
         except Exception as e:
-            logger.exception(f"Error parsing CSV '{filename}': {e}")
+            logger.error("Error parsing CSV document.", exc_info=False)
             raise DocumentExtractionException(f"Failed to parse CSV '{filename}': {str(e)}")

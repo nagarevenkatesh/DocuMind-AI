@@ -5,14 +5,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.rag.prompt_builder import DEFAULT_SYSTEM_INSTRUCTION, PromptBuilder
-from app.services.document_service import document_service
 
 
 @pytest.fixture(autouse=True)
 def reset_store():
-    document_service.clear()
     yield
-    document_service.clear()
 
 
 def test_prompt_builder_strict_context_isolation():

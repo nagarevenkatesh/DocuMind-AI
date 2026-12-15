@@ -13,6 +13,7 @@ from app.retrieval.hybrid_retriever import HybridRetriever, hybrid_retriever
 from app.retrieval.models import RetrievalCandidate
 
 logger = get_logger("evaluation.retrieval")
+_EVALUATION_USER_ID = "documind-evaluation-runner"
 
 
 class RetrievalEvaluator:
@@ -56,6 +57,7 @@ class RetrievalEvaluator:
         relevant_chunk_ids: List[str],
         document_id: Optional[str] = None,
         max_k: int = 10,
+        user_id: str = _EVALUATION_USER_ID,
     ) -> MethodRetrievalComparison:
         """
         Execute multi-stage retrieval and produce comparative metrics across all 4 stages:
@@ -66,13 +68,13 @@ class RetrievalEvaluator:
         """
         # 1. Semantic candidates
         sem_candidates = self.retriever.semantic_retriever.retrieve(
-            query=query, top_k=max_k, document_id=document_id
+            query=query, user_id=user_id, top_k=max_k, document_id=document_id
         )
         sem_metrics = self.evaluate_candidates(sem_candidates, relevant_chunk_ids)
 
         # 2. Keyword BM25 candidates
         kw_candidates = self.retriever.keyword_retriever.retrieve(
-            query=query, top_k=max_k, document_id=document_id
+            query=query, user_id=user_id, top_k=max_k, document_id=document_id
         )
         kw_metrics = self.evaluate_candidates(kw_candidates, relevant_chunk_ids)
 

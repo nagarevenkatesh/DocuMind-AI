@@ -1,5 +1,7 @@
 """Unit tests for HybridRetriever coordinator."""
 
+import logging
+
 from app.retrieval.fusion import FusionEngine
 from app.retrieval.hybrid_retriever import HybridRetriever
 from app.retrieval.keyword_retriever import KeywordRetriever
@@ -12,7 +14,7 @@ class FakeSemanticRetriever(SemanticRetriever):
     def __init__(self, candidates=None):
         self.candidates = candidates or []
 
-    def retrieve(self, query: str, top_k: int = 10, document_id: str = None):
+    def retrieve(self, query: str, user_id: str, top_k: int = 10, document_id: str = None):
         return self.candidates
 
 
@@ -20,7 +22,7 @@ class FakeKeywordRetriever(KeywordRetriever):
     def __init__(self, candidates=None):
         self.candidates = candidates or []
 
-    def retrieve(self, query: str, top_k: int = 10, document_id: str = None):
+    def retrieve(self, query: str, user_id: str, top_k: int = 10, document_id: str = None):
         return self.candidates
 
 
@@ -33,6 +35,7 @@ def test_hybrid_retriever_full_flow():
     sem_item = RetrievalCandidate(
         chunk_id="chunk-1",
         document_id="doc-1",
+        user_id="user-test",
         filename="overview.pdf",
         chunk_index=0,
         content="Overview of platform.",
@@ -43,6 +46,7 @@ def test_hybrid_retriever_full_flow():
     kw_item = RetrievalCandidate(
         chunk_id="chunk-2",
         document_id="doc-1",
+        user_id="user-test",
         filename="overview.pdf",
         chunk_index=1,
         content="Exact code POL-2024.",
@@ -63,7 +67,7 @@ def test_hybrid_retriever_full_flow():
         reranker=fake_reranker,
     )
 
-    results = hybrid.search(query="POL-2024 overview", top_k=2)
+    results = hybrid.search(query="POL-2024 overview", user_id="user-test", top_k=2)
 
     assert len(results) == 2
     chunk_ids = [r.chunk_id for r in results]
@@ -77,4 +81,17 @@ def test_hybrid_retriever_empty_results():
         keyword_retriever=FakeKeywordRetriever([]),
         reranker=FakeReranker(),
     )
-    assert hybrid.search(query="nothing") == []
+    assert hybrid.search(query="nothing", user_id="user-test") == []
+
+
+def test_hybrid_retriever_logs_query_length_without_query_text(caplog):
+    hybrid = HybridRetriever(
+        semantic_retriever=FakeSemanticRetriever([]),
+        keyword_retriever=FakeKeywordRetriever([]),
+        reranker=FakeReranker(),
+    )
+    private_query = "confidential account number 123456789"
+    with caplog.at_level(logging.INFO, logger="documind.hybrid_retriever"):
+        hybrid.search(query=private_query, user_id="user-test")
+    assert private_query not in caplog.text
+    assert f"query_chars={len(private_query)}" in caplog.text

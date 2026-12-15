@@ -37,7 +37,7 @@ class MarkdownDocumentLoader(BaseDocumentLoader):
             EmptyDocumentException: If file is empty.
             CorruptedFileException: If decoding fails.
         """
-        logger.info(f"Loading Markdown document: '{filename}' ({len(file_bytes)} bytes)")
+        logger.info(f"Loading Markdown document ({len(file_bytes)} bytes).")
 
         decoded_text = None
         used_encoding = None
@@ -63,7 +63,7 @@ class MarkdownDocumentLoader(BaseDocumentLoader):
         headers = re.findall(r"^#{1,6}\s+(.+)$", cleaned_text, re.MULTILINE)
 
         logger.info(
-            f"Markdown loaded successfully: '{filename}' ({len(headers)} headings, {len(cleaned_text)} chars)"
+            f"Markdown loaded successfully ({len(headers)} headings, {len(cleaned_text)} chars)"
         )
 
         pages = [

@@ -73,6 +73,7 @@ class Conversation(BaseModel):
         default_factory=list,
         description="Chronological list of message turns",
     )
+    message_count: int = 0
     user_id: Optional[str] = Field(
         None,
         description="Owner user ID if authenticated",

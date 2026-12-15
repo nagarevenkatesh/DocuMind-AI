@@ -12,6 +12,7 @@ class RetrievalCandidate(BaseModel):
 
     chunk_id: str = Field(..., description="Unique chunk UUID")
     document_id: str = Field(..., description="Parent document UUID")
+    user_id: str = Field(..., description="Owning user UUID used for authorization filtering")
     filename: str = Field(..., description="Source filename")
     page_number: Optional[int] = Field(None, description="Page number where available")
     chunk_index: int = Field(..., description="0-indexed position within source document")

@@ -1,26 +1,26 @@
 # DocuMind AI — Resume-Ready Descriptions & Talking Points
 
-Use these verified, ATS-optimized project descriptions on your software engineering resume, LinkedIn profile, or portfolio.
+Use these as draft descriptions only. Verify every claim against the current checkout before publishing. PostgreSQL live verification is pending; do not claim production readiness or measured latency from this audit.
 
 ---
 
 ## 1. One-Line Project Summary
-> **DocuMind AI**: An agentic RAG document intelligence platform built with FastAPI, LangGraph, FAISS, and BM25 hybrid retrieval, featuring Cross-Encoder reranking, multi-turn chat memory, and sub-5ms Redis caching.
+> **DocuMind AI**: A document intelligence prototype built with FastAPI, React, PostgreSQL persistence code, LangGraph, FAISS, BM25 hybrid retrieval, and configurable LLM generation with source-anchor checks.
 
 ---
 
 ## 2. Two-Line Summary
 > **DocuMind AI — Agentic RAG Document Intelligence Platform**
-> Engineered an end-to-end multi-format document Q&A system combining dense vector search (FAISS) and lexical matching (BM25) with Cross-Encoder reranking, orchestrated by a cyclic LangGraph state machine with automatic query reformulation and verifiable citations.
+> Built a multi-format document Q&A system combining FAISS and BM25 retrieval with Cross-Encoder reranking, a bounded LangGraph workflow, configurable LLM generation, and citation provenance/lexical checks.
 
 ---
 
 ## 3. Resume Bullet Points (Select 3 for your Resume)
 
 - **Engineered an Agentic RAG Pipeline using LangGraph & FastAPI**, implementing hybrid retrieval (FAISS dense vectors + BM25 keyword matching) and Cross-Encoder reranking (`ms-marco-MiniLM-L-6-v2`) to achieve high-precision context assembly across multi-page PDF, DOCX, TXT, and CSV documents.
-- **Architected a Stateful Cyclic Self-Correction Workflow**, implementing query intent classification, coreference resolution for multi-turn conversations, context sufficiency thresholding, and post-generation faithfulness validation to eliminate hallucinations.
-- **Optimized System Performance & Multi-Tier Storage**, integrating Redis caching to serve repeated queries in under 5ms, PostgreSQL with async SQLAlchemy for durable relational state, and a custom multi-format ingestion engine with unicode normalization and recursive character chunking.
-- **Containerized & Hardened Full-Stack Platform**, deploying a multi-container Docker Compose topology (FastAPI, React 18, PostgreSQL 16, Redis 7, Nginx reverse proxy) with structured request tracing (`X-Request-ID`), JWT security, and automated CI test coverage across 212 tests.
+- **Implemented a bounded retrieval workflow** with deterministic follow-up query resolution, heuristic evidence checks, authorized source anchors, and capped retrieval retries.
+- **Integrated configurable LLM-backed chat and document intelligence** with bounded provider retries, context limits, structured-output validation, and explicitly labelled extractive fallback behavior.
+- **Implemented PostgreSQL persistence and ownership checks** for accounts, documents, chunks, conversations, and messages; live migration/restart verification is still required before claiming durable production behavior.
 
 ---
 

@@ -1,11 +1,14 @@
 """Hybrid search (Dense Semantic FAISS + Sparse BM25 + Cross-Encoder Reranker) API endpoints."""
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
 from app.core.logging import get_logger
+from app.core.security import TokenData, get_current_user
+from app.core.rate_limit import user_rate_limit
 from app.retrieval.hybrid_retriever import hybrid_retriever
 from app.schemas.common import GenericResponse
 from app.schemas.search import SearchRequest, SearchResponse, SearchResultItem
+from app.services.document_service import document_service
 
 logger = get_logger("search_api")
 router = APIRouter()
@@ -13,6 +16,7 @@ router = APIRouter()
 
 @router.post(
     "/search",
+    dependencies=[Depends(user_rate_limit("search", 60))],
     response_model=GenericResponse[SearchResponse],
     status_code=status.HTTP_200_OK,
     summary="Hybrid Search (Semantic + BM25 + Reranking)",
@@ -26,13 +30,23 @@ router = APIRouter()
         422: {"description": "Validation error on search request payload."},
     },
 )
-async def hybrid_search_endpoint(request: SearchRequest) -> GenericResponse[SearchResponse]:
+async def hybrid_search_endpoint(
+    request: SearchRequest,
+    current_user: TokenData = Depends(get_current_user),
+) -> GenericResponse[SearchResponse]:
     """Execute hybrid similarity search against indexed document chunks."""
+    if request.document_id:
+        await document_service.get_document(request.document_id, user_id=current_user.user_id)
+    allowed_document_ids = await document_service.get_accessible_document_ids(current_user.user_id)
     candidates = hybrid_retriever.search(
         query=request.query,
         top_k=request.top_k,
         document_id=request.document_id,
+        user_id=current_user.user_id,
     )
+    candidates = [candidate for candidate in candidates
+                  if candidate.document_id in allowed_document_ids
+                  and candidate.user_id == current_user.user_id]
 
     results: list[SearchResultItem] = [
         SearchResultItem(

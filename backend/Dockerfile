@@ -1,50 +1,43 @@
-# ==============================================================================
-# DocuMind AI — Backend FastAPI Production Dockerfile
-# ==============================================================================
+FROM python:3.11-slim AS builder
+
+ENV VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:$PATH" \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m venv "$VIRTUAL_ENV"
+WORKDIR /build
+COPY requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir -r requirements.txt
 
 FROM python:3.11-slim AS runner
 
-# Set environment variables for Python runtime performance and output flushing
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app \
+    PATH="/opt/venv/bin:$PATH" \
+    HF_HOME=/app/data/models \
     DEBIAN_FRONTEND=noninteractive
 
-# Install required system dependencies and curl for container healthcheck
+# Runtime libraries only: curl is used by health checks, libgomp by numerical wheels,
+# and Tesseract is needed only when the optional OCR setting is enabled.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
+    curl libgomp1 tesseract-ocr tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 1000 --create-home --home-dir /home/documind documind \
+    && mkdir -p /app/data/faiss /app/data/uploads /app/data/models \
+    && chown -R documind:documind /app /home/documind
 
-# Set container working directory
 WORKDIR /app
+COPY --from=builder /opt/venv /opt/venv
+COPY --chown=documind:documind app/ ./app/
+COPY --chown=documind:documind alembic.ini ./alembic.ini
+COPY --chown=documind:documind alembic/ ./alembic/
 
-# Copy dependency definition file first to leverage Docker layer caching
-COPY requirements.txt .
-
-# Install Python packages
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
-
-# Copy application source code
-COPY app/ ./app/
-
-# Create persistent directories for data, FAISS indices, and metadata storage
-RUN mkdir -p /app/data/faiss
-
-# Create a non-privileged user and adjust permissions
-RUN useradd -m -u 1000 documind && \
-    chown -R documind:documind /app
-
-# Switch to non-root user for security hardening
-USER documind
-
-# Expose FastAPI HTTP server port
+USER 1000:1000
 EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD curl -fsS http://localhost:8000/api/v1/health/live || exit 1
 
-# Container liveness health check probe
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl -f http://localhost:8000/api/v1/health/live || exit 1
-
-# Production server execution command
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+# FAISS and BM25 locks are process-local; keep one API worker until shared coordination exists.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--timeout-graceful-shutdown", "30"]

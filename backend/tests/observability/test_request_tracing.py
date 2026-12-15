@@ -31,6 +31,17 @@ async def test_request_id_preserved_when_provided():
 
 
 @pytest.mark.asyncio
+async def test_invalid_request_id_is_replaced_with_safe_generated_value():
+    """Unbounded or control-character request IDs must not be reflected to logs/clients."""
+    supplied = "x" * 80
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/api/v1/health/live", headers={"X-Request-ID": supplied})
+    assert response.status_code == 200
+    assert response.headers["X-Request-ID"] != supplied
+    assert len(response.headers["X-Request-ID"]) <= 64
+
+
+@pytest.mark.asyncio
 async def test_response_time_header_present():
     """Verify that every response contains the X-Response-Time header formatted with 'ms'."""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:

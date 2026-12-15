@@ -7,12 +7,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import api_v1_router
 from app.core.config import get_settings
-from app.core.database import close_database
+from app.core.database import close_database, initialize_database
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import get_logger, setup_logging
 from app.core.middleware import RequestTracingAndLatencyMiddleware
 from app.schemas.common import RootResponse
-from app.vectorstore.manager import vector_store_manager
 
 settings = get_settings()
 logger = get_logger("main")
@@ -25,24 +24,30 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     setup_logging(log_level=settings.LOG_LEVEL, environment=settings.ENVIRONMENT)
     logger.info(f"Starting {settings.APP_NAME} v{settings.APP_VERSION} in [{settings.ENVIRONMENT.upper()}] mode")
 
-    # Initialize Vector Store Manager (loads persistent FAISS index and metadata)
     try:
-        vector_store_manager.initialize()
+        await initialize_database()
+        from app.services.auth_service import auth_service
+        await auth_service.ensure_demo_user()
+        from app.services.document_service import document_service
+        document_service.prepare_storage()
+        await document_service.recover()
+
         from app.retrieval.hybrid_retriever import hybrid_retriever
         hybrid_retriever.sync_keyword_index()
-    except Exception as e:
-        logger.warning(f"Vector store/BM25 initialization encountered a non-fatal issue: {e}")
 
-    logger.info("API documentation accessible at /docs and /redoc")
-
-    yield
-
-    # Shutdown
-    logger.info(f"Shutting down {settings.APP_NAME}...")
-    try:
-        await close_database()
-    except Exception as err:
-        logger.warning(f"Error during database shutdown cleanup: {err}")
+        logger.info("API startup checks completed")
+        yield
+    finally:
+        logger.info("Shutting down %s", settings.APP_NAME)
+        try:
+            from app.cache.redis_client import redis_client
+            await redis_client.close()
+        except Exception as err:
+            logger.warning("Redis shutdown cleanup failed (%s).", type(err).__name__)
+        try:
+            await close_database()
+        except Exception as err:
+            logger.warning("PostgreSQL shutdown cleanup failed (%s).", type(err).__name__)
 
 
 def create_application() -> FastAPI:
@@ -50,7 +55,7 @@ def create_application() -> FastAPI:
     app = FastAPI(
         title=settings.APP_NAME,
         description=(
-            "**DocuMind AI** is an enterprise-grade agentic RAG-based document intelligence platform "
+            "**DocuMind AI** is a document intelligence prototype "
             "providing multi-format document ingestion, semantic vector search, hybrid retrieval, "
             "citation-grounded question answering, and automated validation."
         ),

@@ -2,7 +2,7 @@
 
 ## 1. System Overview
 
-**DocuMind AI** is an enterprise-grade, agentic Retrieval-Augmented Generation (RAG) platform designed for multi-format document intelligence. The platform combines dense vector search (FAISS), sparse lexical search (BM25), Cross-Encoder reranking, and a stateful LangGraph agentic loop to generate grounded, attributed answers with zero hallucination.
+**DocuMind AI** is an evolving RAG document-intelligence project. It combines dense vector search (FAISS), sparse BM25 retrieval, Cross-Encoder reranking, and a bounded LangGraph workflow. Citation provenance and lexical overlap checks reduce unsupported output but do not guarantee factual accuracy. Live PostgreSQL verification is pending; production readiness is not asserted.
 
 ```mermaid
 flowchart TD
@@ -11,7 +11,7 @@ flowchart TD
     end
 
     subgraph GatewayLayer ["2. Web Gateway & Ingress"]
-        Nginx["Nginx 1.27 Alpine Reverse Proxy\n(Port 80 / 5173 -> SPA Routing & /api/ Proxy)"]
+        Nginx["Unprivileged Nginx Reverse Proxy\n(Loopback port 8080 -> SPA & /api/ proxy)"]
     end
 
     subgraph APILayer ["3. Application Backend"]
@@ -30,8 +30,8 @@ flowchart TD
         Hybrid["Hybrid Retriever\n(FAISS Dense + BM25 Lexical)"]
         Reranker["Cross-Encoder Reranker\n(ms-marco-MiniLM-L-6-v2)"]
         Evaluator["Context Evaluator\n(Sufficiency Thresholding)"]
-        Generator["LLM Generator\n(OpenAI / Groq / Ollama / Mock)"]
-        Validator["Faithfulness Validator\n(Groundedness & Anti-Hallucination)"]
+        Generator["Configured OpenAI-compatible LLM\n(or labelled local fallback)"]
+        Validator["Citation provenance + lexical support heuristic"]
         Citations["Citation Extractor\n(Source Chunk Provenance)"]
     end
 
@@ -60,7 +60,7 @@ flowchart TD
 | Subsystem | Key Technologies | Primary Responsibility |
 | :--- | :--- | :--- |
 | **Frontend Web App** | React 18, Vite 6, Tailwind CSS, Lucide React, Axios | Responsive Single Page Application providing document upload, chunk inspection, multi-turn chat, citation popovers, summarization, and side-by-side comparison. |
-| **Ingress & Proxy** | Nginx 1.27 Alpine | Static asset delivery, client-side HTML5 SPA routing fallback, gzip compression, and API reverse proxying to backend container. |
+| **Ingress & Proxy** | Nginx 1.31 Alpine (unprivileged container image) | Static asset delivery, client-side HTML5 SPA routing fallback, gzip compression, and API reverse proxying to backend container. |
 | **Backend API** | FastAPI, Uvicorn, Pydantic v2 | High-concurrency async REST API, request correlation tracking (`X-Request-ID`), JWT security, and centralized exception handling. |
 | **Document Ingestion** | PyPDF, python-docx, pandas, text-cleaner | Multi-format extraction (PDF, DOCX, TXT, MD, CSV), unicode NFKC normalization, whitespace cleanup, and recursive character chunking. |
 | **Vector Engine** | Hugging Face (`all-MiniLM-L6-v2`), FAISS (`IndexFlatIP`) | 384-dimensional dense embeddings with $L_2$ unit normalization for exact Cosine similarity search with disk persistence. |
@@ -100,7 +100,7 @@ flowchart TD
    f. Context Evaluator scores context sufficiency (if insufficient, loops to rewriter)
    g. Prompt Builder formats context inside strict untrusted boundaries
    h. LLM generates grounded answer citing sources
-   i. Citation Extractor verifies chunk provenance & creates structured citations
-   j. Faithfulness Validator checks claim alignment against context
-4. Response cached in Redis (TTL: 300s) and returned to client with X-Response-Time header
+   i. Citation validator accepts only known anchors from budgeted, owner-authorized context
+   j. Lexical support heuristic rejects uncited or weakly overlapping substantive sentences
+4. Only grounded LLM responses that pass citation checks are cacheable; fallbacks/refusals are not cached
 ```

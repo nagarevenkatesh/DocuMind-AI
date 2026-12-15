@@ -1,178 +1,84 @@
-# 🐳 Container Deployment & Orchestration Guide
+# Deployment guide
 
-This document describes the multi-container Docker Compose architecture, configuration, persistent volume mapping, and operational commands for deploying **DocuMind AI**.
+This guide documents the current Compose topology. It is a deployment baseline, not evidence of a production deployment; Phase 2 PostgreSQL restart and migration verification remains pending.
 
----
-
-## 1. System Deployment Architecture
-
-DocuMind AI is containerized as an isolated 4-service topology communicating over a private bridge network (`documind_network`):
+## Runtime topology
 
 ```text
-Browser / Client
-      │
-      ▼ (Port 80 / 5173)
-┌────────────────────────────────────────────────────────┐
-│  documind-frontend (Nginx Alpine)                      │
-│  - Static React SPA Assets (try_files $uri /index.html)│
-│  - Reverse Proxy: /api/* ───► http://backend:8000/api/*│
-└───────────────────────────┬────────────────────────────┘
-                            │ (documind_network)
-                            ▼ (Port 8000)
-┌────────────────────────────────────────────────────────┐
-│  documind-backend (FastAPI + Uvicorn)                  │
-│  - Python 3.11-Slim Runtime (Non-root user)            │
-│  - LangGraph Agentic RAG Engine                        │
-│  - Persistent FAISS Index Mount (/app/data/faiss)      │
-└───────────┬───────────────────────────────┬────────────┘
-            │                               │
-            ▼ (Port 5432)                   ▼ (Port 6379)
-┌──────────────────────────┐    ┌──────────────────────────┐
-│  documind-postgres       │    │  documind-redis          │
-│  (PostgreSQL 16 Alpine)  │    │  (Redis 7 Alpine)        │
-│  - Volume: postgres_data │    │  - Volume: redis_data    │
-└──────────────────────────┘    └──────────────────────────┘
+Browser / TLS ingress (TLS terminates here)
+  └─ Nginx frontend :8080 (SPA, API proxy, edge request limits)
+       └─ FastAPI :8000, one Uvicorn worker
+            ├─ PostgreSQL 16 (required; internal network only)
+            ├─ persistent upload and FAISS volumes
+            └─ Redis 7 (optional `cache` profile only)
 ```
 
----
+Only the frontend and backend are published on host loopback by default (`8080` and `8000`). PostgreSQL and Redis are not published. Bind the frontend to an externally reachable interface only behind a TLS terminator and suitable network controls. The backend's direct host port is intended for local administration/testing; leave it loopback-only in shared environments.
 
-## 2. Prerequisites
+## Prerequisites and configuration
 
-* **Docker Engine**: Version `24.0.0` or higher ([Install Docker](https://docs.docker.com/engine/install/))
-* **Docker Compose**: Version `v2.20.0` or higher (included with Docker Desktop)
+- Docker Engine and Docker Compose v2.
+- A real LLM provider and API key for the production Compose profile (`LLM_PROVIDER`, `LLM_API_KEY`; Ollama does not require an API key but needs a separately reachable Ollama server).
+- Unique URL-safe `POSTGRES_PASSWORD`, high-entropy `JWT_SECRET_KEY` (at least 43 characters), and the externally hosted UI origin in `CORS_ORIGINS` when cross-origin access is needed.
 
-Verify your installation:
-```bash
-docker --version
-docker compose version
+```powershell
+Copy-Item .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
----
+Set the generated values in `.env`; do not commit it. The Compose stack enforces a real LLM provider and secret values at interpolation/startup. Set `LLM_MODEL` to a model supported by the selected provider. `CORS_ORIGINS` should be a JSON list such as `["https://docs.example.com"]`, or empty for the same-origin frontend. Set `FRONTEND_HOST_PORT` and `BACKEND_HOST_PORT` to change loopback ports.
 
-## 3. Configuration & Environment Setup
+## Start and operate
 
-Copy the sample environment file to create your local runtime configuration:
-
-```bash
-cp .env.example .env
-```
-
-### Key Configuration Parameters
-* `JWT_SECRET_KEY`: High-entropy cryptographic secret string for JWT authentication.
-* `LLM_PROVIDER`: `"mock"` (default offline generator for placement tests) or `"groq"` / `"openai"` / `"ollama"`.
-* `LLM_API_KEY`: API token for external LLM inference providers.
-* `POSTGRES_USER` / `POSTGRES_PASSWORD`: Database credentials for the PostgreSQL container.
-
----
-
-## 4. Starting the Application
-
-### Option A: Start in Background (Detached Mode)
-```bash
+```powershell
+docker compose config --quiet
 docker compose up --build -d
-```
-
-### Option B: Start in Foreground with Live Logs
-```bash
-docker compose up --build
-```
-
----
-
-## 5. Verifying Service Health
-
-Once the containers are running, verify health probes:
-
-```bash
-# 1. Check container runtime status and healthcheck states
 docker compose ps
-
-# 2. Test backend liveness probe
-curl -i http://localhost:8000/api/v1/health/live
-
-# 3. Test backend readiness probe (checks PostgreSQL, Redis, and FAISS)
-curl -i http://localhost:8000/api/v1/health/ready
-
-# 4. Access Frontend
-# Open browser at http://localhost or http://localhost:5173
 ```
 
-### Expected Endpoints
-| Service | URL | Description |
-| :--- | :--- | :--- |
-| **Frontend Web App** | `http://localhost` (or `http://localhost:5173`) | React Dashboard with dark mode |
-| **Backend API Docs** | `http://localhost:8000/docs` | Swagger / OpenAPI 3.0 UI |
-| **Health Overview** | `http://localhost:8000/api/v1/health` | Comprehensive subsystem health |
-| **Cache Metrics** | `http://localhost:8000/api/v1/chat/cache/stats` | Redis hit/miss observability |
+Compose waits for PostgreSQL health, runs the separate `migrate` one-shot container, and then starts the API. The migration process takes a PostgreSQL advisory lock to avoid concurrent migration execution. Do not run `alembic upgrade head` from multiple API containers. Startup verifies the migration head and fails clearly if the schema is behind; it does not migrate automatically from the API process.
 
----
+Check probes through the published API port:
 
-## 6. Inspecting Container Logs
+```powershell
+curl.exe -i http://127.0.0.1:8000/api/v1/health/live
+curl.exe -i http://127.0.0.1:8000/api/v1/health/ready
+curl.exe -i http://127.0.0.1:8080/api/v1/health/ready
+```
 
-Stream logs in real-time per service:
+Liveness only confirms the process is responding. Readiness checks PostgreSQL at the current migration head, upload storage readability/writability, and whether retrieval components initialized; optional Redis health is informational. Model downloads/initialization can make the first startup slow. API documentation is at `http://127.0.0.1:8000/docs`; protect or disable it at an external ingress if public documentation is not desired.
 
-```bash
-# Stream all service logs
-docker compose logs -f
-
-# Backend FastAPI logs (with Request ID correlation)
+```powershell
 docker compose logs -f backend
-
-# Frontend Nginx logs
 docker compose logs -f frontend
-
-# PostgreSQL logs
-docker compose logs -f postgres
-
-# Redis logs
-docker compose logs -f redis
-```
-
----
-
-## 7. Data Persistence & Named Volumes
-
-All stateful data is preserved in Docker named volumes and will survive container restarts and updates:
-
-| Named Volume | Mounted Path | Purpose |
-| :--- | :--- | :--- |
-| `documind_postgres_data` | `/var/lib/postgresql/data` | PostgreSQL relational tables, user records, and chat history. |
-| `documind_backend_faiss_data` | `/app/data/faiss` | FAISS vector index binary (`index.faiss`) and metadata mapping (`metadata.json`). |
-| `documind_redis_data` | `/data` | Redis cache store. |
-
-### Testing Persistence Across Restarts
-```bash
-# 1. Upload a document or create a user via http://localhost
-# 2. Restart containers
-docker compose restart
-
-# 3. Verify data is intact upon reload
-curl http://localhost:8000/api/v1/documents
-```
-
----
-
-## 8. Stopping & Teardown
-
-```bash
-# Stop containers without removing network or volumes
-docker compose stop
-
-# Stop and remove containers and network (preserves volumes & data)
+docker compose restart backend
 docker compose down
-
-# Complete teardown (removes containers, networks, and named volumes)
-docker compose down -v
 ```
 
----
+`docker compose down` preserves named volumes. **Do not use `docker compose down -v`** for routine operations; it deletes persistent volumes.
 
-## 9. Local Development vs Containerized Deployment
+## Services and optional Redis
 
-| Feature | Local Development (`npm run dev` + `uvicorn`) | Containerized Deployment (`docker compose up`) |
-| :--- | :--- | :--- |
-| **Frontend Server** | Vite Dev Server (`localhost:5173`) with HMR | Nginx Alpine (`localhost:80`) with SPA routing |
-| **API Proxying** | Vite proxy config in `vite.config.js` | Nginx reverse proxy `location /api/` |
-| **Database** | Local PostgreSQL or SQLite fallback | Containerized `postgres:16-alpine` |
-| **Cache** | Local Redis or In-Memory Mock fallback | Containerized `redis:7-alpine` |
-| **Access Logging** | Dev colored terminal format | Structured access lines with `X-Response-Time` |
+The default stack uses PostgreSQL, API, migration task, and frontend. Redis is optional and disabled by default. If enabling caching, set `REDIS_ENABLED=true` and start the profile:
+
+```powershell
+docker compose --profile cache up --build -d
+```
+
+The current Redis container is a disposable cache with persistence disabled. Do not store canonical data there. Redis failure is intended to fail open for cache operations. This profile does not provide a durable document worker; document ingestion remains synchronous in the API request.
+
+## Host TLS and network configuration
+
+The bundled Nginx serves HTTP only. Terminate TLS at a managed load balancer, ingress, or host reverse proxy. Forward `Host`, `X-Forwarded-For`, `X-Forwarded-Proto`, and request IDs deliberately. Keep the application bound to loopback or a private network. Configure HSTS at the TLS terminator after HTTPS is enforced. Nginx's rate limits use the direct peer address; behind another proxy they aggregate by proxy address unless real-client IP handling is explicitly configured for trusted proxy networks. Never trust arbitrary client-supplied forwarded-IP headers.
+
+The Nginx defaults include response security headers, an API request-body cap, and separate coarse limits: auth 20/minute with burst 10; upload 15/minute with burst 5; chat/summary/compare 15/minute with burst 5; general API 120/minute with burst 60. Rejected requests receive 429. Tune these for real traffic. The application also limits selected expensive operations per authenticated user (upload 8, retry 5, summary 10, compare 5, chat 20, search 60 per minute), but that limiter is process-local and is not a distributed quota.
+
+## Production boundaries and limitations
+
+- One Uvicorn worker and one backend replica only: FAISS/BM25 mutations and the per-user limiter are process-local. Do not scale horizontally until index coordination and distributed request limits are implemented.
+- Ingestion is synchronous; there is no durable queue/worker or stage progress system.
+- FAISS/BM25 are derived and can be rebuilt from persistent PostgreSQL chunks; uploaded originals require the upload volume.
+- PostgreSQL live migration/restart persistence has not yet been independently verified. A healthy container or successful build is not proof of data durability.
+- The Nginx image supports the SPA and reverse proxy; it does not provision certificates or provide an external firewall/WAF.
+
+See [backup and restore](backup-and-restore.md), [security](security.md), and [observability](observability.md).

@@ -40,10 +40,10 @@ class RedisClient:
                 max_connections=20,
             )
             self._is_connected = True
-            logger.info(f"Initialized async Redis client connection to '{self.redis_url}'")
+            logger.info("Initialized async Redis client connection.")
             return self._client
         except Exception as err:
-            logger.warning(f"Failed to initialize Redis client connection: {err}")
+            logger.warning("Failed to initialize Redis client connection (%s).", type(err).__name__)
             self._client = None
             self._is_connected = False
             return None
@@ -63,7 +63,7 @@ class RedisClient:
             res = await client.ping()
             return bool(res)
         except (ConnectionError, TimeoutError, RedisError, Exception) as err:
-            logger.debug(f"Redis ping probe failed: {err}")
+            logger.debug("Redis ping probe failed (%s).", type(err).__name__)
             return False
 
     async def close(self) -> None:
@@ -73,7 +73,7 @@ class RedisClient:
                 await self._client.aclose()
                 logger.info("Closed Redis connection pool.")
             except Exception as err:
-                logger.debug(f"Error during Redis close: {err}")
+                logger.debug("Redis close failed (%s).", type(err).__name__)
             finally:
                 self._client = None
                 self._is_connected = False

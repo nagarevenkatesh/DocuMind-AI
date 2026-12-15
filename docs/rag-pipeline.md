@@ -138,13 +138,15 @@ Actual empirical latencies measured locally on CPU across 40 query executions (s
 
 ```mermaid
 flowchart TD
-    A[Hybrid Retrieved & Reranked Chunks] --> B[Context Builder: MAX_CONTEXT_CHARS Budgeting]
-    B --> C[Prompt Builder: System & Anti-Injection Guardrails]
-    C --> D[LLM Service: Groq / OpenAI / Ollama / Mock]
-    D --> E[Generated Grounded Answer]
-    B --> F[Source Provenance Citations]
-    E & F --> G[Standardized Response Envelope]
+    A[Hybrid Retrieved & Reranked Chunks] --> B[Deduplicate + char and estimated-token budgets]
+    B --> C[Prompt: untrusted document boundary]
+    C --> D[Configured OpenAI-compatible provider]
+    D --> E[Answer with exact S-number anchors]
+    B --> F[Validate anchors + lexical support]
+    E & F --> G[Return cited passages or controlled refusal]
 ```
+
+Production/staging do not allow a mock provider. Provider-unavailable chat can return labelled extractive text; summary output is similarly labelled and comparison reports unavailability. Citation validation verifies provenance and lexical overlap only, not semantic entailment.
 
 ---
 

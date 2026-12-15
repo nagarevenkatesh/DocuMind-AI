@@ -2,6 +2,7 @@
 
 from abc import ABC, abstractmethod
 from typing import Any, Callable, Dict, Optional
+import asyncio
 import httpx
 
 from app.core.config import get_settings
@@ -57,6 +58,7 @@ class OpenAICompatibleLLMService(BaseLLMService):
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
         timeout_seconds: Optional[int] = None,
+        max_retries: Optional[int] = None,
     ) -> None:
         settings = get_settings()
         self.provider = (provider or settings.LLM_PROVIDER).lower()
@@ -67,6 +69,8 @@ class OpenAICompatibleLLMService(BaseLLMService):
         self.timeout_seconds = (
             timeout_seconds if timeout_seconds is not None else settings.LLM_TIMEOUT_SECONDS
         )
+        self.max_retries = max_retries if max_retries is not None else settings.LLM_MAX_RETRIES
+        self.retry_backoff_seconds = settings.LLM_RETRY_BACKOFF_SECONDS
 
         # Resolve Base URL
         configured_url = base_url or settings.LLM_BASE_URL
@@ -80,6 +84,8 @@ class OpenAICompatibleLLMService(BaseLLMService):
     def _validate_configuration(self) -> None:
         """Validate that credentials and model configurations are properly set."""
         # Ollama does not require an API key; remote commercial providers do
+        if self.provider == "none":
+            raise LLMConfigurationException("No LLM provider is configured. Set LLM_PROVIDER and its credentials.")
         if self.provider not in {"ollama", "mock"} and not self.api_key:
             raise LLMConfigurationException(
                 f"LLM API key is required for provider '{self.provider}'. "
@@ -114,54 +120,46 @@ class OpenAICompatibleLLMService(BaseLLMService):
             f"(temp={self.temperature}, max_tokens={self.max_tokens})"
         )
 
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-                response = await client.post(self.endpoint, headers=headers, json=payload)
-
-            if response.status_code == 200:
-                data = response.json()
-                choices = data.get("choices", [])
-                if not choices:
-                    raise LLMException("LLM provider returned empty choices list.")
-                message_content = choices[0].get("message", {}).get("content", "")
-                logger.info(f"LLM generation successful (length={len(message_content)} chars)")
-                return message_content.strip()
-
-            elif response.status_code == 401:
-                logger.error(f"LLM authentication failed for provider '{self.provider}'.")
-                raise LLMConfigurationException("Invalid LLM API key or unauthorized access.")
-
-            elif response.status_code == 429:
-                logger.error(f"LLM rate limit exceeded on provider '{self.provider}'.")
-                raise LLMRateLimitException("LLM provider rate limit exceeded. Please retry later.")
-
-            elif response.status_code >= 500:
-                logger.error(
-                    f"LLM provider server error ({response.status_code}): {response.text[:200]}"
-                )
-                raise LLMProviderUnavailableException(
-                    f"LLM provider '{self.provider}' returned internal server error ({response.status_code})."
-                )
-
-            else:
-                logger.error(
-                    f"LLM request failed with status {response.status_code}: {response.text[:200]}"
-                )
-                raise LLMException(
-                    f"LLM request failed with status {response.status_code}."
-                )
-
-        except httpx.TimeoutException as exc:
-            logger.error(f"LLM request timed out after {self.timeout_seconds}s: {exc}")
-            raise LLMTimeoutException(
-                f"LLM generation timed out after {self.timeout_seconds} seconds."
-            ) from exc
-
-        except httpx.RequestError as exc:
-            logger.error(f"Network connection failure contacting LLM provider: {exc}")
-            raise LLMProviderUnavailableException(
-                f"Could not connect to LLM provider at '{self.base_url}'."
-            ) from exc
+        for attempt in range(self.max_retries + 1):
+            try:
+                async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+                    response = await client.post(self.endpoint, headers=headers, json=payload)
+                if response.status_code == 200:
+                    try:
+                        data = response.json()
+                        choices = data.get("choices", [])
+                        content = choices[0].get("message", {}).get("content") if choices else None
+                    except (ValueError, TypeError, AttributeError, IndexError) as exc:
+                        raise LLMException("LLM provider returned an invalid response shape.") from exc
+                    if not isinstance(content, str) or not content.strip():
+                        raise LLMException("LLM provider returned an empty or invalid response.")
+                    logger.info("LLM generation successful (length=%s chars)", len(content))
+                    return content.strip()
+                if response.status_code == 401:
+                    raise LLMConfigurationException("Invalid LLM API key or unauthorized access.")
+                if response.status_code == 429:
+                    failure = LLMRateLimitException("LLM provider rate limit exceeded.")
+                elif response.status_code >= 500:
+                    failure = LLMProviderUnavailableException(
+                        f"LLM provider returned server error ({response.status_code})."
+                    )
+                else:
+                    raise LLMException(f"LLM request failed with status {response.status_code}.")
+                if attempt >= self.max_retries:
+                    raise failure
+            except httpx.TimeoutException as exc:
+                logger.warning("LLM request timed out (attempt %s/%s).", attempt + 1, self.max_retries + 1)
+                if attempt >= self.max_retries:
+                    raise LLMTimeoutException(f"LLM generation timed out after {self.timeout_seconds} seconds.") from exc
+            except httpx.RequestError as exc:
+                logger.warning("LLM connection failed (attempt %s/%s).", attempt + 1, self.max_retries + 1)
+                if attempt >= self.max_retries:
+                    raise LLMProviderUnavailableException("Could not connect to the configured LLM provider.") from exc
+            except (LLMRateLimitException, LLMProviderUnavailableException):
+                if attempt >= self.max_retries:
+                    raise
+            if attempt < self.max_retries:
+                await asyncio.sleep(min(self.retry_backoff_seconds * (2 ** attempt), 4.0))
 
 
 class MockLLMService(BaseLLMService):
@@ -217,6 +215,8 @@ def get_llm_service(provider: Optional[str] = None) -> BaseLLMService:
     active_provider = (provider or settings.LLM_PROVIDER).lower()
 
     if active_provider == "mock":
+        if settings.ENVIRONMENT in {"production", "staging"}:
+            raise LLMConfigurationException("Mock LLM provider is not allowed in staging or production.")
         return MockLLMService()
 
     return OpenAICompatibleLLMService(provider=active_provider)

@@ -20,6 +20,7 @@ class SemanticRetriever:
     def retrieve(
         self,
         query: str,
+        user_id: str,
         top_k: Optional[int] = None,
         document_id: Optional[str] = None,
     ) -> List[RetrievalCandidate]:
@@ -39,11 +40,13 @@ class SemanticRetriever:
         )
 
         logger.info(
-            f"Executing semantic retrieval for query='{query[:40]}...' (k={effective_k}, doc={document_id})"
+            "Executing semantic retrieval (query_chars=%s, k=%s, document_filter=%s).",
+            len(query), effective_k, bool(document_id),
         )
 
         search_results = self.store_manager.search(
             query=query,
+            user_id=user_id,
             top_k=effective_k,
             document_id=document_id,
         )
@@ -54,6 +57,7 @@ class SemanticRetriever:
                 RetrievalCandidate(
                     chunk_id=res.chunk_id,
                     document_id=res.document_id,
+                    user_id=user_id,
                     filename=res.original_filename,
                     page_number=res.page_number,
                     chunk_index=res.chunk_index,

@@ -35,6 +35,8 @@ class DocumentUploadResponse(BaseModel):
         "Document validated, extracted, and chunked successfully.",
         description="User-friendly status message",
     )
+    version_number: int = 1
+    duplicate_of_document_id: Optional[str] = None
 
 
 class DocumentDetailResponse(BaseModel):
@@ -49,6 +51,10 @@ class DocumentDetailResponse(BaseModel):
     chunk_count: int = Field(..., description="Total chunks in document")
     chunks: List[ChunkResponse] = Field(default_factory=list, description="All chunks in the document")
     metadata: Dict[str, Any] = Field(default_factory=dict, description="Document metadata")
+    status: str = "PROCESSED"
+    failure_reason: Optional[str] = None
+    version_number: int = 1
+    file_sha256: Optional[str] = None
 
 
 class DocumentSummaryItem(BaseModel):
@@ -60,6 +66,9 @@ class DocumentSummaryItem(BaseModel):
     file_size_bytes: int
     chunk_count: int
     upload_timestamp: datetime
+    status: str = "PROCESSED"
+    version_number: int = 1
+    quality_warnings: List[str] = Field(default_factory=list)
 
 
 class DocumentListResponse(BaseModel):

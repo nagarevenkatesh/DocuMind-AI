@@ -4,7 +4,7 @@ import re
 from typing import List, Optional, Tuple
 
 from app.conversation.models import ChatMessage, Conversation, MessageRole
-from app.conversation.store import BaseConversationStore, conversation_store
+from app.conversation.store import PostgresConversationStore, conversation_store
 from app.core.config import get_settings
 from app.core.exceptions import ForbiddenException, ResourceNotFoundException, ValidationException
 from app.core.logging import get_logger
@@ -16,21 +16,21 @@ logger = get_logger("conversation.service")
 class ConversationService:
     """Coordinates conversational memory, history budgeting, and multi-turn query resolution."""
 
-    def __init__(self, store: Optional[BaseConversationStore] = None) -> None:
+    def __init__(self, store: Optional[PostgresConversationStore] = None) -> None:
         self.settings = get_settings()
         self.store = store or conversation_store
 
-    def create_conversation(
-        self, title: Optional[str] = None, user_id: Optional[str] = None
+    async def create_conversation(
+        self, user_id: str, title: Optional[str] = None
     ) -> Conversation:
         """Create a new conversational session."""
-        return self.store.create_conversation(title=title, user_id=user_id)
+        return await self.store.create_conversation(title=title, user_id=user_id)
 
-    def get_conversation(
-        self, conversation_id: str, requesting_user_id: Optional[str] = None
+    async def get_conversation(
+        self, conversation_id: str, user_id: str
     ) -> Conversation:
         """Retrieve conversation or raise ResourceNotFoundException / ForbiddenException."""
-        conv = self.store.get_conversation(conversation_id)
+        conv = await self.store.get_conversation(conversation_id, user_id=user_id)
         if not conv:
             raise ResourceNotFoundException(
                 resource_type="Conversation",
@@ -38,37 +38,31 @@ class ConversationService:
             )
 
         # Ownership check
-        if conv.user_id and requesting_user_id and conv.user_id != requesting_user_id:
-            logger.warning(
-                f"Unauthorized conversation access attempt for '{conversation_id}' by user '{requesting_user_id}' "
-                f"(owned by '{conv.user_id}')."
-            )
-            raise ForbiddenException("You do not have permission to access this conversation.")
-
         return conv
 
-    def list_conversations(self, user_id: Optional[str] = None) -> List[Conversation]:
-        """List active conversations. If user_id provided, filters by ownership."""
-        return self.store.list_conversations(user_id=user_id)
+    async def list_conversations(self, user_id: str) -> List[Conversation]:
+        """List only conversations owned by the authenticated user."""
+        if not user_id:
+            raise ForbiddenException("An authenticated conversation owner is required.")
+        return await self.store.list_conversations(user_id=user_id)
 
-    def get_messages(
+    async def get_messages(
         self,
         conversation_id: str,
+        user_id: str,
         limit: Optional[int] = None,
-        requesting_user_id: Optional[str] = None,
     ) -> List[ChatMessage]:
         """Retrieve messages in a conversation with ownership validation."""
         # Verify access authorization first
-        self.get_conversation(conversation_id, requesting_user_id=requesting_user_id)
-        return self.store.get_messages(conversation_id, limit=limit)
+        return await self.store.get_messages(conversation_id, user_id=user_id, limit=limit)
 
-    def delete_conversation(
-        self, conversation_id: str, requesting_user_id: Optional[str] = None
+    async def delete_conversation(
+        self, conversation_id: str, user_id: str
     ) -> bool:
         """Delete a conversation with ownership validation."""
         # Verify access authorization first
-        self.get_conversation(conversation_id, requesting_user_id=requesting_user_id)
-        deleted = self.store.delete_conversation(conversation_id)
+        await self.get_conversation(conversation_id, user_id=user_id)
+        deleted = await self.store.delete_conversation(conversation_id)
         if not deleted:
             raise ResourceNotFoundException(
                 resource_type="Conversation",
@@ -76,8 +70,8 @@ class ConversationService:
             )
         return True
 
-    def get_budgeted_history(
-        self, conversation_id: str
+    async def get_budgeted_history(
+        self, conversation_id: str, user_id: str
     ) -> List[ChatMessage]:
         """
         Retrieve recent conversation history constrained by:
@@ -87,8 +81,8 @@ class ConversationService:
         if not conversation_id or not self.settings.CONVERSATION_MEMORY_ENABLED:
             return []
 
-        conv = self.store.get_conversation(conversation_id)
-        if not conv or not conv.messages:
+        conv = await self.get_conversation(conversation_id, user_id=user_id)
+        if not conv.messages:
             return []
 
         # 1. Message count limit
@@ -203,29 +197,19 @@ class ConversationService:
 
         return stripped
 
-    def record_turn(
+    async def record_turn(
         self,
         conversation_id: str,
+        user_id: str,
         user_query: str,
         assistant_answer: str,
         sources: Optional[List[RAGSource]] = None,
         metadata: Optional[dict] = None,
     ) -> Tuple[ChatMessage, ChatMessage]:
         """Record both user query and assistant response in conversation store."""
-        user_msg = self.store.add_message(
-            conversation_id=conversation_id,
-            role=MessageRole.USER,
-            content=user_query,
-            metadata=metadata or {},
-        )
-        assistant_msg = self.store.add_message(
-            conversation_id=conversation_id,
-            role=MessageRole.ASSISTANT,
-            content=assistant_answer,
-            sources=sources or [],
-            metadata=metadata or {},
-        )
-        return user_msg, assistant_msg
+        await self.get_conversation(conversation_id, user_id=user_id)
+        return await self.store.record_turn(conversation_id, user_id, user_query,
+                                            assistant_answer, sources, metadata)
 
 
 # Global singleton instance

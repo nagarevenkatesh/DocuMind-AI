@@ -59,3 +59,7 @@ flowchart TD
   - `data/faiss/index.faiss`: Serialized FAISS C++ binary vector index.
   - `data/faiss/metadata.json`: JSON mapping linking FAISS sequential integer IDs to chunk UUIDs and provenance metadata.
   - `data/documents/`: Segregated storage for raw uploaded files.
+
+## Phase 4 document lifecycle additions
+
+The document row stores a SHA-256 digest, version number, and optional predecessor document ID. Same-owner identical bytes are rejected with HTTP 409; new bytes under the same filename create another row and preserve the older upload. Document/chunk rows still persist only after synchronous extraction; FAISS/BM25 remain rebuildable indexes. `FAILED` records can be reprocessed from their original path by the authenticated retry endpoint. A durable queue, per-stage progress table, and asynchronous processing worker are not present, and PostgreSQL live migration verification remains pending.

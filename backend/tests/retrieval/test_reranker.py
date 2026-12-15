@@ -19,6 +19,7 @@ def test_reranker_reorders_candidates():
         RetrievalCandidate(
             chunk_id="c1",
             document_id="d1",
+        user_id="user-test",
             filename="doc1.txt",
             chunk_index=0,
             content="Passage 1 content.",
@@ -28,6 +29,7 @@ def test_reranker_reorders_candidates():
         RetrievalCandidate(
             chunk_id="c2",
             document_id="d1",
+        user_id="user-test",
             filename="doc2.txt",
             chunk_index=0,
             content="Passage 2 content.",
@@ -54,6 +56,7 @@ def test_reranker_disabled_fallback():
         RetrievalCandidate(
             chunk_id="c1",
             document_id="d1",
+        user_id="user-test",
             filename="doc1.txt",
             chunk_index=0,
             content="Content 1",
@@ -63,6 +66,7 @@ def test_reranker_disabled_fallback():
         RetrievalCandidate(
             chunk_id="c2",
             document_id="d1",
+        user_id="user-test",
             filename="doc2.txt",
             chunk_index=0,
             content="Content 2",

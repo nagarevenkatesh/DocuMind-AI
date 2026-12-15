@@ -15,6 +15,13 @@ class SupportedFileType(str, Enum):
     TXT = "txt"
     MARKDOWN = "md"
     CSV = "csv"
+    XLSX = "xlsx"
+    PPTX = "pptx"
+    PNG = "png"
+    JPG = "jpg"
+    JPEG = "jpeg"
+    TIFF = "tiff"
+    TIF = "tif"
 
 
 class ExtractedPage(BaseModel):
@@ -68,3 +75,7 @@ class IngestedDocument(BaseModel):
     chunks: List[DocumentChunk] = Field(default_factory=list, description="List of generated chunks")
     metadata: Dict[str, Any] = Field(default_factory=dict, description="Document-level metadata")
     user_id: Optional[str] = Field(None, description="Owner user ID if authenticated")
+    status: str = Field("PROCESSED", description="Persistent processing state")
+    failure_reason: Optional[str] = None
+    version_number: int = 1
+    file_sha256: Optional[str] = None

@@ -70,7 +70,7 @@ curl -i http://localhost:8000/api/v1/health
 * **Resolution**:
   1. Check LLM provider quota/credits in the cloud provider console.
   2. Increase `LLM_TIMEOUT_SECONDS` (default: 30s) in `.env` for complex documents.
-  3. Switch to local offline fallback (`LLM_PROVIDER="mock"`) for zero-dependency development testing.
+  3. For isolated test/development use only, set `LLM_PROVIDER="mock"`; this returns deterministic mock output and is rejected in staging/production. With `LLM_PROVIDER="none"`, the app labels any extractive fallback explicitly.
 
 ---
 

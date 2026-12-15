@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import sys
+from collections.abc import Mapping
 from contextvars import ContextVar
 from typing import Optional
 
@@ -29,6 +30,18 @@ def sanitize_log_message(msg: str) -> str:
     return sanitized
 
 
+def _sanitize_log_argument(value):
+    if isinstance(value, str):
+        return sanitize_log_message(value)
+    if isinstance(value, tuple):
+        return tuple(_sanitize_log_argument(item) for item in value)
+    if isinstance(value, list):
+        return [_sanitize_log_argument(item) for item in value]
+    if isinstance(value, Mapping):
+        return {key: _sanitize_log_argument(item) for key, item in value.items()}
+    return value
+
+
 class RequestIdFilter(logging.Filter):
     """Logging filter that injects the current Request ID into log records."""
 
@@ -37,6 +50,7 @@ class RequestIdFilter(logging.Filter):
         record.request_id = req_id if req_id else "-"
         if isinstance(record.msg, str):
             record.msg = sanitize_log_message(record.msg)
+        record.args = _sanitize_log_argument(record.args)
         return True
 
 
@@ -50,10 +64,13 @@ class JSONLogFormatter(logging.Formatter):
             "request_id": getattr(record, "request_id", "-"),
             "logger": record.name,
             "file": f"{record.filename}:{record.lineno}",
-            "message": record.getMessage(),
+            "message": sanitize_log_message(record.getMessage()),
         }
-        if record.exc_info:
-            log_entry["exception"] = self.formatException(record.exc_info)
+        for field in ("http_method", "http_route", "http_status", "duration_ms", "error_category"):
+            if hasattr(record, field):
+                log_entry[field] = getattr(record, field)
+        if record.exc_info and not hasattr(record, "error_category"):
+            log_entry["exception_type"] = record.exc_info[0].__name__ if record.exc_info[0] else "Exception"
         return json.dumps(log_entry, ensure_ascii=False)
 
 

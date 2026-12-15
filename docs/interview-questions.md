@@ -7,7 +7,7 @@ This document contains 35+ realistic technical interview questions and defensibl
 ## 1. RAG & Retrieval
 
 ### Q1: What is RAG and why use it instead of fine-tuning?
-**Answer**: Retrieval-Augmented Generation (RAG) grounds LLM outputs in dynamic, external document context retrieved at query time. Fine-tuning bakes knowledge into model weights (costly, static, prone to hallucination), whereas RAG provides verifiable citations, instant knowledge updates upon document upload, and prevents data leakage across multi-tenant boundaries.
+**Answer**: Retrieval-Augmented Generation (RAG) supplies retrieved context at query time, while fine-tuning changes model weights. RAG supports source attribution and current corpus lookups, but it does not guarantee correctness or prevent data leakage on its own; DocuMind applies authenticated ownership checks and user-scoped candidate filtering before context construction.
 
 ### Q2: How did you select your chunk size and overlap?
 **Answer**: We selected a baseline chunk size of 1000 characters with 150 characters overlap. 1000 characters (~200–250 tokens) captures complete coherent semantic thoughts without overflowing the embedding model's optimal input window (`all-MiniLM-L6-v2` has a 256-token limit). Overlap prevents breaking sentences or key-value entities across chunk boundaries.

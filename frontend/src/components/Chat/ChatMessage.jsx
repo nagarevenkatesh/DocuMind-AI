@@ -182,7 +182,7 @@ export const ChatMessage = ({
                 >
                   {message.grounded ? (
                     <>
-                      <ShieldCheck className="w-3 h-3" /> Grounded in Sources
+                      <ShieldCheck className="w-3 h-3" /> Citation checks passed
                     </>
                   ) : (
                     <>
@@ -194,7 +194,7 @@ export const ChatMessage = ({
 
               {message.is_fallback && (
                 <Badge variant="warning" size="sm">
-                  Document Refusal
+                  {message.generation_mode === 'extractive_fallback' ? 'Extractive fallback' : 'Limited answer'}
                 </Badge>
               )}
             </div>
@@ -233,6 +233,12 @@ export const ChatMessage = ({
                 )}
               </button>
             </div>
+          </div>
+        )}
+
+        {!isUser && message.generation_message && (
+          <div role="status" className="mb-3 rounded-md border border-amber-800/50 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
+            {message.generation_message}
           </div>
         )}
 

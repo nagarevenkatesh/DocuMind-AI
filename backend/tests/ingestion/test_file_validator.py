@@ -1,5 +1,8 @@
 """Unit tests for FileValidator (sanitization, size, extensions, magic signatures)."""
 
+from io import BytesIO
+from zipfile import ZIP_DEFLATED, ZipFile
+
 import pytest
 from app.core.exceptions import (
     CorruptedFileException,
@@ -90,3 +93,14 @@ def test_validate_binary_in_text_file_raises_exception():
     binary_as_txt = b"Hello\x00\x00\x01BinaryContent"
     with pytest.raises(CorruptedFileException):
         FileValidator.validate("binary_hidden.txt", binary_as_txt)
+
+
+def test_docx_high_compression_ratio_is_rejected():
+    """Reject DOCX ZIP bombs before the parser expands their contents."""
+    archive_bytes = BytesIO()
+    with ZipFile(archive_bytes, "w", compression=ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("word/document.xml", "A" * (2 * 1024 * 1024))
+
+    with pytest.raises(CorruptedFileException, match="compression ratio"):
+        FileValidator.validate("compressed.docx", archive_bytes.getvalue())

@@ -10,15 +10,11 @@ from app.core.security import (
     verify_password,
 )
 from app.main import app
-from app.services.auth_service import auth_service
 
 
 @pytest.fixture(autouse=True)
 def reset_auth_service():
-    """Reset auth store between tests."""
-    auth_service.clear()
     yield
-    auth_service.clear()
 
 
 def test_password_hashing_and_verification():
@@ -130,7 +126,7 @@ def test_user_login_invalid_password_rejected(client: TestClient):
 def test_auth_me_endpoint_with_valid_and_invalid_tokens(client: TestClient):
     """Test GET /api/v1/auth/me requires valid Bearer token."""
     # 1. Unauthenticated request -> 401
-    unauth_res = client.get("/api/v1/auth/me")
+    unauth_res = client.get("/api/v1/auth/me", headers={"Authorization": ""})
     assert unauth_res.status_code == 401
 
     # 2. Invalid/tampered token -> 401

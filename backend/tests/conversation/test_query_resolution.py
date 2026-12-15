@@ -3,7 +3,9 @@
 from datetime import datetime, timezone
 from app.conversation.models import ChatMessage, MessageRole
 from app.conversation.service import ConversationService
-from app.conversation.store import InMemoryConversationStore
+from app.conversation.store import conversation_store
+from httpx import AsyncClient
+import pytest
 
 
 def test_resolve_followup_query_pronouns():
@@ -53,20 +55,22 @@ def test_resolve_standalone_query_unchanged():
     assert resolved == standalone
 
 
-def test_history_budgeting_limits():
-    store = InMemoryConversationStore()
-    service = ConversationService(store=store)
-    conv = store.create_conversation()
+@pytest.mark.asyncio
+async def test_history_budgeting_limits(async_client: AsyncClient):
+    store = conversation_store
+    service = ConversationService()
+    user = (await async_client.get("/api/v1/auth/me")).json()["data"]
+    conv = await store.create_conversation(user_id=user["user_id"])
 
     # Add 15 messages (exceeding default limit of 10)
     for i in range(15):
-        store.add_message(
+        await store.add_message(
             conversation_id=conv.conversation_id,
             role=MessageRole.USER if i % 2 == 0 else MessageRole.ASSISTANT,
             content=f"Turn message {i} with some descriptive context.",
         )
 
-    budgeted = service.get_budgeted_history(conv.conversation_id)
+    budgeted = await service.get_budgeted_history(conv.conversation_id, user_id=user["user_id"])
     assert len(budgeted) <= 10
     # Must contain the latest turn
     assert budgeted[-1].content == "Turn message 14 with some descriptive context."

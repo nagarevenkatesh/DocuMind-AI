@@ -1,5 +1,5 @@
 import React from 'react';
-import { FileText, Calendar, Hash, Eye, Trash2, FileSearch, MessageSquare } from 'lucide-react';
+import { FileText, Calendar, Hash, Eye, Trash2, FileSearch, MessageSquare, RotateCcw } from 'lucide-react';
 import Badge from '../Common/Badge';
 
 export const DocumentCard = ({
@@ -8,6 +8,7 @@ export const DocumentCard = ({
   onSummarize,
   onChat,
   onDelete,
+  onRetry,
 }) => {
   const getFormatBadge = (type) => {
     switch (type?.toLowerCase()) {
@@ -71,6 +72,13 @@ export const DocumentCard = ({
 
         {/* Metadata info */}
         <div className="mt-3.5 grid grid-cols-2 gap-2 text-[11px] text-slate-400 pt-2.5 border-t border-slate-800/80">
+          <div className="col-span-2 flex items-center gap-1.5">
+            <Badge variant={document.status === 'PROCESSED' ? 'success' : document.status === 'FAILED' ? 'danger' : 'warning'} size="sm">
+              {document.status || 'PROCESSED'}
+            </Badge>
+            <span>Version {document.version_number || 1}</span>
+            {document.quality_warnings?.length > 0 && <span className="text-amber-300">Extraction warning</span>}
+          </div>
           <div className="flex items-center gap-1.5">
             <Hash className="w-3.5 h-3.5 text-slate-500" />
             <span className="font-mono">{document.chunk_count || 0} chunks</span>
@@ -85,6 +93,11 @@ export const DocumentCard = ({
       {/* Action buttons */}
       <div className="mt-4 pt-2.5 border-t border-slate-800/80 flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1">
+          {document.status === 'FAILED' && onRetry && (
+            <button onClick={() => onRetry(document.document_id)} className="p-1.5 text-amber-300 hover:bg-amber-950/30 rounded-md" title="Retry processing" aria-label="Retry processing">
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             onClick={() => onViewDetails(document.document_id)}
             className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-850 rounded-md text-xs font-medium flex items-center gap-1 transition-colors"
@@ -95,7 +108,8 @@ export const DocumentCard = ({
           </button>
           <button
             onClick={() => onSummarize(document.document_id)}
-            className="p-1.5 text-slate-400 hover:text-indigo-300 hover:bg-slate-850 rounded-md text-xs font-medium flex items-center gap-1 transition-colors"
+            disabled={document.status && document.status !== 'PROCESSED'}
+            className={`p-1.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors ${document.status && document.status !== 'PROCESSED' ? 'text-slate-600 cursor-not-allowed' : 'text-slate-400 hover:text-indigo-300 hover:bg-slate-850'}`}
             title="Generate Summary"
             aria-label="Summarize Document"
           >
@@ -103,7 +117,8 @@ export const DocumentCard = ({
           </button>
           <button
             onClick={() => onChat(document.document_id)}
-            className="p-1.5 text-slate-400 hover:text-emerald-300 hover:bg-slate-850 rounded-md text-xs font-medium flex items-center gap-1 transition-colors"
+            disabled={document.status && document.status !== 'PROCESSED'}
+            className={`p-1.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors ${document.status && document.status !== 'PROCESSED' ? 'text-slate-600 cursor-not-allowed' : 'text-slate-400 hover:text-emerald-300 hover:bg-slate-850'}`}
             title="Chat with Document"
             aria-label="Chat with Document"
           >

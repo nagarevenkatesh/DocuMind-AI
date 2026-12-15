@@ -15,6 +15,7 @@ class RAGGraphState(TypedDict, total=False):
 
     # Request Identity & Multi-Turn Context
     conversation_id: Optional[str]
+    user_id: str
     conversation_history: List[ChatMessage]
 
     # Query Evolution
@@ -25,9 +26,11 @@ class RAGGraphState(TypedDict, total=False):
 
     # Retrieval Constraints & Results
     document_id: Optional[str]       # Optional document UUID filter
+    authorized_document_ids: List[str] # Canonical, owner-scoped ready corpus from PostgreSQL
     top_k: int                       # Desired final top chunks count
     retrieved_candidates: List[RetrievalCandidate]  # Reranked candidates
     context: str                     # Budgeted context formatted for prompt
+    context_candidates: List[RetrievalCandidate]  # Deduplicated, budgeted passages actually sent to model
 
     # Evidence Sufficiency
     context_sufficient: bool         # Pre-generation adequacy check
@@ -36,6 +39,11 @@ class RAGGraphState(TypedDict, total=False):
     # Generation & Provenance
     answer: Optional[str]            # Grounded response text
     sources: List[RAGSource]         # Source citations mapped from candidates
+    citation_valid: bool
+    citation_reason: str
+    generation_mode: str
+    generation_error: Optional[str]
+    generation_message: Optional[str]
 
     # Groundedness Verification
     grounded: bool                   # Post-generation factual entailment check

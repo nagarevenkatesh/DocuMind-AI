@@ -62,7 +62,7 @@ Step 10: Redis Caching Acceleration (<5ms Response)
 
 ### Step 8: Generate Document Summary
 - **Action**: Navigate to Summarize tab and click Generate Summary.
-- **Talking Point**: *"Produces structured executive summaries, findings, key takeaways, and risks extracted directly from the chunks."*
+- **Talking Point**: *"With a configured provider, the service summarizes chunked evidence and checks source anchors. If the provider is unavailable, the UI labels the extractive fallback rather than presenting it as an LLM summary."*
 
 ### Step 9: Compare Two Document Versions
 - **Action**: Select `policy_v1.txt` and `policy_v2.txt` on the Compare page.
@@ -70,4 +70,4 @@ Step 10: Redis Caching Acceleration (<5ms Response)
 
 ### Step 10: Demonstrate High-Speed Redis Caching
 - **Action**: Repeat a previous single-turn query.
-- **Talking Point**: *"Subsequent identical non-conversational queries hit Redis cache directly, eliminating model inference overhead and returning results in under 5ms."*
+- **Talking Point**: *"Eligible owner-scoped, grounded LLM responses may be served from Redis. Cache latency varies by deployment, and fallback or unverified answers are not cached."*

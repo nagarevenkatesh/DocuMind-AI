@@ -1,77 +1,35 @@
-"""Unit tests for InMemoryConversationStore."""
+"""PostgreSQL integration tests for durable conversation and message storage."""
 
 import pytest
+from httpx import AsyncClient
+
 from app.conversation.models import MessageRole
-from app.conversation.store import InMemoryConversationStore
+from app.conversation.store import conversation_store
 from app.core.exceptions import ResourceNotFoundException
 
 
-def test_create_and_get_conversation():
-    store = InMemoryConversationStore()
-    conv = store.create_conversation(title="Test Chat")
+@pytest.mark.asyncio
+async def test_create_append_read_delete_conversation(async_client: AsyncClient):
+    user = (await async_client.get("/api/v1/auth/me")).json()["data"]
+    store = conversation_store
+    conv = await store.create_conversation(user_id=user["user_id"], title="Test Chat")
+    assert conv.conversation_id and conv.title == "Test Chat" and not conv.messages
 
-    assert conv.conversation_id is not None
-    assert conv.title == "Test Chat"
-    assert len(conv.messages) == 0
+    first = await store.add_message(conv.conversation_id, MessageRole.USER, "What is the leave policy?")
+    second = await store.add_message(conv.conversation_id, MessageRole.ASSISTANT, "Employees receive 18 days.")
+    assert first.role == MessageRole.USER
+    assert second.content == "Employees receive 18 days."
+    messages = await store.get_messages(conv.conversation_id, user_id=user["user_id"])
+    assert [message.content for message in messages] == ["What is the leave policy?", "Employees receive 18 days."]
+    assert len(await store.get_messages(conv.conversation_id, user_id=user["user_id"], limit=1)) == 1
 
-    fetched = store.get_conversation(conv.conversation_id)
-    assert fetched is not None
-    assert fetched.conversation_id == conv.conversation_id
-
-
-def test_add_and_retrieve_messages():
-    store = InMemoryConversationStore()
-    conv = store.create_conversation()
-
-    msg1 = store.add_message(
-        conversation_id=conv.conversation_id,
-        role=MessageRole.USER,
-        content="What is the leave policy?",
-    )
-    assert msg1.role == MessageRole.USER
-    assert msg1.content == "What is the leave policy?"
-
-    msg2 = store.add_message(
-        conversation_id=conv.conversation_id,
-        role=MessageRole.ASSISTANT,
-        content="Employees receive 18 days of paid leave.",
-    )
-    assert msg2.role == MessageRole.ASSISTANT
-
-    # Retrieve all
-    messages = store.get_messages(conv.conversation_id)
-    assert len(messages) == 2
-    assert messages[0].content == "What is the leave policy?"
-    assert messages[1].content == "Employees receive 18 days of paid leave."
-
-    # Retrieve with limit
-    recent = store.get_messages(conv.conversation_id, limit=1)
-    assert len(recent) == 1
-    assert recent[0].content == "Employees receive 18 days of paid leave."
+    assert await store.delete_conversation(conv.conversation_id)
+    assert await store.get_conversation(conv.conversation_id, user_id=user["user_id"]) is None
+    assert not await store.delete_conversation("non-existent-id")
 
 
-def test_delete_and_clear_conversations():
-    store = InMemoryConversationStore()
-    conv1 = store.create_conversation(title="Chat 1")
-    conv2 = store.create_conversation(title="Chat 2")
-
-    assert len(store.list_conversations()) == 2
-
-    # Delete conv1
-    assert store.delete_conversation(conv1.conversation_id) is True
-    assert store.get_conversation(conv1.conversation_id) is None
-    assert len(store.list_conversations()) == 1
-
-    # Delete non-existent
-    assert store.delete_conversation("non-existent-id") is False
-
-    # Clear
-    store.clear()
-    assert len(store.list_conversations()) == 0
-
-
-def test_get_messages_non_existent_conversation_raises_404():
-    store = InMemoryConversationStore()
-    with pytest.raises(ResourceNotFoundException) as exc_info:
-        store.get_messages("non-existent-uuid")
-    assert "Conversation" in str(exc_info.value.message)
+@pytest.mark.asyncio
+async def test_missing_conversation_messages_returns_404(async_client: AsyncClient):
+    user = (await async_client.get("/api/v1/auth/me")).json()["data"]
+    with pytest.raises(ResourceNotFoundException):
+        await conversation_store.get_messages("missing", user_id=user["user_id"])

@@ -68,8 +68,7 @@ async def login(req: UserLoginRequest) -> GenericResponse[TokenResponse]:
 )
 async def get_me(current_user: TokenData = Depends(get_current_user)) -> GenericResponse[UserResponse]:
     """Get authenticated user identity."""
-    user = auth_service.get_user_by_id(current_user.user_id)
+    user = await auth_service.get_user_by_id(current_user.user_id)
     if not user:
-        # Fallback if user ID is in token but was restarted in dev
-        user = UserResponse(user_id=current_user.user_id, email=current_user.email)
+        raise ResourceNotFoundException(resource_type="User", resource_id=current_user.user_id)
     return GenericResponse(data=user)

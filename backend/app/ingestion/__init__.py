@@ -18,6 +18,9 @@ from app.ingestion.models import (
 from app.ingestion.pdf_loader import PdfDocumentLoader
 from app.ingestion.text_cleaner import TextCleaner
 from app.ingestion.text_loader import TextDocumentLoader
+from app.ingestion.xlsx_loader import XlsxDocumentLoader
+from app.ingestion.pptx_loader import PptxDocumentLoader
+from app.ingestion.image_loader import ImageDocumentLoader
 
 
 class LoaderFactory:
@@ -29,6 +32,10 @@ class LoaderFactory:
         "txt": TextDocumentLoader(),
         "md": MarkdownDocumentLoader(),
         "csv": CsvDocumentLoader(),
+        "xlsx": XlsxDocumentLoader(),
+        "pptx": PptxDocumentLoader(),
+        "png": ImageDocumentLoader(), "jpg": ImageDocumentLoader(), "jpeg": ImageDocumentLoader(),
+        "tif": ImageDocumentLoader(), "tiff": ImageDocumentLoader(),
     }
 
     @classmethod
@@ -62,6 +69,7 @@ __all__ = [
     "ExtractionResult",
     "FileValidator",
     "IngestedDocument",
+    "ImageDocumentLoader",
     "LoaderFactory",
     "MarkdownDocumentLoader",
     "PdfDocumentLoader",
@@ -69,4 +77,6 @@ __all__ = [
     "SupportedFileType",
     "TextCleaner",
     "TextDocumentLoader",
+    "XlsxDocumentLoader",
+    "PptxDocumentLoader",
 ]

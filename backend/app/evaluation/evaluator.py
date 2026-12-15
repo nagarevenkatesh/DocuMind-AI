@@ -26,6 +26,7 @@ from app.retrieval.hybrid_retriever import HybridRetriever, hybrid_retriever
 from app.vectorstore.manager import VectorStoreManager
 
 logger = get_logger("evaluation.evaluator")
+EVALUATION_USER_ID = "documind-evaluation-runner"
 
 
 class RAGEvaluator:
@@ -85,7 +86,8 @@ class RAGEvaluator:
                             char_start=0,
                             char_end=len(content),
                             token_count=len(content.split()),
-                            metadata={"original_filename": doc.filename, **doc.metadata},
+                            metadata={"original_filename": doc.filename, **doc.metadata, "user_id": EVALUATION_USER_ID},
+                            user_id=EVALUATION_USER_ID,
                         )
                     )
             else:
@@ -98,6 +100,8 @@ class RAGEvaluator:
                     base_metadata=doc.metadata,
                 )
                 for c in generated_chunks:
+                    c.user_id = EVALUATION_USER_ID
+                    c.metadata["user_id"] = EVALUATION_USER_ID
                     self._valid_chunk_ids.add(c.chunk_id)
                 doc_chunks = generated_chunks
 
@@ -111,7 +115,8 @@ class RAGEvaluator:
                 extracted_text=doc.content,
                 chunk_count=len(doc_chunks),
                 chunks=doc_chunks,
-                metadata=doc.metadata,
+                metadata={**doc.metadata, "user_id": EVALUATION_USER_ID},
+                user_id=EVALUATION_USER_ID,
             )
 
             indexed_count = v_manager.index_document(ingested_doc)
@@ -139,17 +144,14 @@ class RAGEvaluator:
         with timer.stage("query_rewriting_ms"):
             # If multi-turn conversational context is attached
             if query.conversation_context:
+                from app.conversation.models import ChatMessage, MessageRole
                 from app.conversation.service import conversation_service
-                conv = conversation_service.create_conversation(title=f"eval_{query.query_id}")
-                active_conv_id = conv.conversation_id
+                history = []
                 for turn in query.conversation_context:
-                    conversation_service.record_turn(
-                        conversation_id=active_conv_id,
-                        user_query=turn.get("user", ""),
-                        assistant_answer=turn.get("assistant", ""),
-                    )
-                # Resolve follow-up query text against history
-                history = conversation_service.get_budgeted_history(active_conv_id)
+                    history.extend([
+                        ChatMessage(conversation_id="evaluation", role=MessageRole.USER, content=turn.get("user", "")),
+                        ChatMessage(conversation_id="evaluation", role=MessageRole.ASSISTANT, content=turn.get("assistant", "")),
+                    ])
                 eval_query_text = conversation_service.resolve_followup_query(
                     current_query=cleaned_question,
                     history=history,
@@ -158,12 +160,12 @@ class RAGEvaluator:
         # 3. Comparative Multi-Stage Retrieval Evaluation
         with timer.stage("semantic_retrieval_ms"):
             sem_cands = self.retriever.semantic_retriever.retrieve(
-                query=eval_query_text, top_k=10
+                query=eval_query_text, user_id=EVALUATION_USER_ID, top_k=10
             )
 
         with timer.stage("bm25_retrieval_ms"):
             kw_cands = self.retriever.keyword_retriever.retrieve(
-                query=eval_query_text, top_k=10
+                query=eval_query_text, user_id=EVALUATION_USER_ID, top_k=10
             )
 
         with timer.stage("hybrid_fusion_ms"):
@@ -196,6 +198,7 @@ class RAGEvaluator:
                 query=cleaned_question,
                 top_k=self.settings.RAG_TOP_K,
                 conversation_id=active_conv_id,
+                user_id=EVALUATION_USER_ID,
             )
 
         # 5. Citation Verification
@@ -318,7 +321,7 @@ class RAGEvaluator:
 
         query_results: List[QueryEvaluationResult] = []
         for idx, q in enumerate(dataset.queries, start=1):
-            logger.info(f"Evaluating query [{idx}/{len(dataset.queries)}]: '{q.query_id}' - '{q.question[:40]}...'")
+            logger.info("Evaluating item %s/%s (query_id=%s).", idx, len(dataset.queries), q.query_id)
             res = await self.evaluate_single_query(q)
             query_results.append(res)
 

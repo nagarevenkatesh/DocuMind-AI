@@ -2,27 +2,27 @@
 
 ## 1. "Explain DocuMind AI in 60 Seconds"
 
-> *"DocuMind AI is an agentic RAG platform designed to solve the two biggest failure modes of LLMs in enterprise document intelligence: hallucinations and keyword search blind spots.*
-> 
-> *Instead of relying on basic single-vector search, I built a hybrid retrieval engine combining 384-dimensional dense embeddings in FAISS with sparse BM25 keyword matching, reranked by a Cross-Encoder transformer. I then orchestrated the workflow with LangGraph, creating a stateful agentic loop that dynamically rewrites ambiguous questions, evaluates context sufficiency, self-corrects on poor retrievals, and verifies answer faithfulness before returning grounded answers with page-level citations.*
-> 
-> *The entire system is backed by FastAPI, PostgreSQL for relational state, Redis for sub-5ms cached responses, and fully containerized with Docker Compose."*
+> *"DocuMind AI is a document Q&A prototype that explores hybrid retrieval and source-grounded generation. Its checks reduce some common RAG errors but do not eliminate hallucinations."*
+>
+> *"The retrieval path combines Sentence Transformer embeddings in FAISS with BM25 and Cross-Encoder reranking. A bounded LangGraph workflow handles deterministic query analysis, follow-up resolution, and limited retrieval retries. Source anchors are checked against included chunks with lexical support heuristics, not an NLI entailment model."*
+>
+> *"The backend uses FastAPI and SQLAlchemy/PostgreSQL persistence code, with optional Redis caching. PostgreSQL live migration and restart checks remain pending, so I describe persistence as unverified rather than production-proven."*
 
 ---
 
 ## 2. "Explain DocuMind AI in 2–3 Minutes"
 
-> *"When companies try to query unstructured documents with standard LLMs or basic RAG, they hit three major bottlenecks: first, dense embeddings often miss exact part numbers or acronyms; second, static linear pipelines blindly pass bad context to the generator; and third, multi-turn chat breaks down when users ask follow-up questions.*
+> *"When companies query unstructured documents, exact identifiers, retrieval quality, and follow-up context can be challenging. DocuMind explores hybrid retrieval and bounded context-aware workflows to address those issues, while retaining explicit accuracy limits."*
 > 
 > *To solve this, I designed DocuMind AI around four core architectural pillars:*
 > 
 > *First is **Multi-Format Ingestion**: I built custom extractors for PDF, DOCX, TXT, Markdown, and CSV that clean unicode artifacts, repair broken hyphenation, and split documents using a recursive character chunker that preserves page numbers and section headers.*
 > 
-> *Second is **Hybrid Retrieval & Reranking**: For every query, the system runs parallel searches across FAISS for semantic similarity and BM25 for exact keyword matching. We fuse the candidate sets using Reciprocal Rank Fusion and pass the top 20 candidates through a Cross-Encoder model (`ms-marco-MiniLM-L-6-v2`) to accurately score cross-attention relevance.*
+> *Second is **Hybrid Retrieval & Reranking**: Dense FAISS and BM25 candidate lists are fused with the configured fusion method and reranked with a Cross-Encoder. This improves candidate ordering but does not establish answer correctness.*
 > 
-> *Third is the **LangGraph Agentic Loop**: Instead of a rigid linear pipeline, the system uses a state graph. The Query Analyzer detects user intent; if the query is a follow-up, the Query Rewriter resolves coreferences using conversation history. The Context Evaluator grades retrieved passages; if context is insufficient, the agent loops back with an expanded query before generating an answer. Before returning, the Faithfulness Validator checks that every claim is grounded in source chunks.*
+> *Third is the **Bounded LangGraph Workflow**: a typed workflow uses deterministic query analysis, history-based follow-up resolution, heuristic context sufficiency checks, and capped retries. After generation, source anchors are checked against the passages included in the prompt with lexical support heuristics; this is not NLI and does not prove every claim.*
 > 
-> *Fourth is **Production Infrastructure**: The application is built on FastAPI with asynchronous endpoints, JWT authentication, request tracing via correlation IDs, Redis caching for repeated non-conversational queries, PostgreSQL for durable persistence, and a modern React frontend. The entire stack runs in Docker Compose with health checks and persistent storage volumes."*
+> *Fourth is **Application Infrastructure**: FastAPI endpoints enforce JWT and owner checks, PostgreSQL persistence is implemented but awaits live verification, Redis is optional, and the React frontend calls the versioned API. Production readiness requires migration, restart, and recovery verification that has not yet been completed.*
 
 ---
 

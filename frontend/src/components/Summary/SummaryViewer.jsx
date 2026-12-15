@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   FileText,
   ListChecks,
@@ -12,9 +13,10 @@ import {
 import Badge from '../Common/Badge';
 
 export const SummaryViewer = ({ summaryData }) => {
+  const navigate = useNavigate();
   if (!summaryData) return null;
 
-  const { filename, summary = {}, sources = [], total_chunks_processed = 0 } = summaryData;
+  const { filename, summary = {}, sources = [], total_chunks_processed = 0, generation_mode = 'llm' } = summaryData;
 
   const safeSources = Array.isArray(sources) ? sources : [];
 
@@ -55,6 +57,9 @@ export const SummaryViewer = ({ summaryData }) => {
       items: summary.action_items,
       color: 'text-purple-400',
     },
+    { title: 'Key Entities', icon: Compass, items: summary.key_entities, color: 'text-cyan-400' },
+    { title: 'Important Dates', icon: CheckCircle2, items: summary.important_dates, color: 'text-blue-400' },
+    { title: 'Important Figures', icon: Lightbulb, items: summary.important_figures, color: 'text-orange-400' },
   ];
 
   return (
@@ -68,12 +73,12 @@ export const SummaryViewer = ({ summaryData }) => {
           <div className="min-w-0">
             <h3 className="text-xs font-semibold text-slate-100 truncate">{filename || 'Document Summary'}</h3>
             <p className="text-[11px] text-slate-400">
-              Grounded analysis synthesized across {total_chunks_processed} chunks
+              {generation_mode === 'extractive_fallback' ? 'Extractive source passages' : 'LLM analysis with source checks'} across {total_chunks_processed} chunks
             </p>
           </div>
         </div>
         <Badge variant="primary" size="md">
-          {total_chunks_processed} Chunks Analyzed
+          {generation_mode === 'extractive_fallback' ? 'Extractive fallback' : 'LLM summary'}
         </Badge>
       </div>
 
@@ -147,6 +152,7 @@ export const SummaryViewer = ({ summaryData }) => {
                 <p className="font-mono text-[11px] leading-relaxed text-slate-400 line-clamp-2">
                   "{src.snippet || src.content || '...'}"
                 </p>
+                <button type="button" onClick={() => navigate('/documents', { state: { openDocumentId: src.document_id } })} className="mt-2 text-[11px] text-indigo-300 underline underline-offset-2">Open source</button>
               </div>
             ))}
           </div>

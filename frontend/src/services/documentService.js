@@ -1,7 +1,7 @@
 import api from './api';
 
 export const documentService = {
-  async uploadDocument(file, chunkSize = null, chunkOverlap = null) {
+  async uploadDocument(file, chunkSize = null, chunkOverlap = null, onUploadProgress = null) {
     const formData = new FormData();
     formData.append('file', file);
 
@@ -14,6 +14,7 @@ export const documentService = {
         'Content-Type': 'multipart/form-data',
       },
       params,
+      onUploadProgress: onUploadProgress ? (event) => onUploadProgress(event.loaded, event.total) : undefined,
     });
   },
 
@@ -25,8 +26,16 @@ export const documentService = {
     return await api.get(`/documents/${documentId}`);
   },
 
+  async getDocumentVersions(documentId) {
+    return await api.get(`/documents/${documentId}/versions`);
+  },
+
   async deleteDocument(documentId) {
     return await api.delete(`/documents/${documentId}`);
+  },
+
+  async retryDocument(documentId) {
+    return await api.post(`/documents/${documentId}/retry`);
   },
 };
 

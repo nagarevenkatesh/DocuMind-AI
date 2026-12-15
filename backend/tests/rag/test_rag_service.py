@@ -17,7 +17,7 @@ class FakeRetriever(RAGRetriever):
     def __init__(self, results=None):
         self.results = results or []
 
-    def retrieve(self, query: str, top_k: int = None, document_id: str = None, min_score: float = None):
+    def retrieve(self, query: str, user_id: str, top_k: int = None, document_id: str = None, min_score: float = None):
         return self.results
 
 
@@ -37,7 +37,7 @@ async def test_rag_service_successful_answer():
     llm = MockLLMService(default_response="Standard working hours are 9:00 AM to 5:00 PM.")
 
     rag = RAGService(retriever=retriever, llm_service=llm)
-    response = await rag.answer_question(query="What are the standard working hours?")
+    response = await rag.answer_question(user_id="user-test", query="What are the standard working hours?")
 
     assert response.query == "What are the standard working hours?"
     assert response.answer == "Standard working hours are 9:00 AM to 5:00 PM."
@@ -61,7 +61,7 @@ async def test_rag_service_no_context_fast_path():
     llm = MockLLMService(custom_generator=on_llm)
     rag = RAGService(retriever=retriever, llm_service=llm)
 
-    response = await rag.answer_question(query="Unknown topic?")
+    response = await rag.answer_question(user_id="user-test", query="Unknown topic?")
 
     # Verify LLM was NOT called
     assert llm_called is False
@@ -74,7 +74,7 @@ async def test_rag_service_no_context_fast_path():
 async def test_rag_service_empty_query_raises_validation_exception():
     rag = RAGService()
     with pytest.raises(ValidationException):
-        await rag.answer_question(query="   ")
+        await rag.answer_question(user_id="user-test", query="   ")
 
 
 @pytest.mark.asyncio
@@ -105,7 +105,7 @@ async def test_rag_service_prompt_injection_safety():
     llm = MockLLMService(custom_generator=mock_gen)
     rag = RAGService(retriever=retriever, llm_service=llm)
 
-    response = await rag.answer_question(query="What is the document about?")
+    response = await rag.answer_question(user_id="user-test", query="What is the document about?")
 
     assert "Untrusted Material" in received_system_prompt or "Anti-Instruction" in received_system_prompt
     assert "--- BEGIN DOCUMENT CONTEXT ---" in received_user_prompt

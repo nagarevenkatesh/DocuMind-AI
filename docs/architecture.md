@@ -2,12 +2,12 @@
 
 ## 1. Executive Summary
 
-**DocuMind AI** is an enterprise-grade, agentic Retrieval-Augmented Generation (RAG) and document intelligence platform designed to process, analyze, and query multi-format corporate and technical documents with verifiable, citation-backed answers.
+**DocuMind AI** is an evolving Retrieval-Augmented Generation (RAG) and document intelligence project for multi-format document search and analysis. Citations are checked against retrieved passages using provenance and lexical heuristics; they are not a guarantee of factual correctness. Phase 2 live PostgreSQL verification remains pending, so this document does not assert production readiness.
 
 The platform is engineered around three foundational principles:
-1. **Verifiability & Groundedness**: Every answer is strictly mapped to source document chunks with page/paragraph-level citations, verified by deterministic post-generation validation.
-2. **Agentic Self-Correction**: Implemented via a stateful LangGraph workflow that dynamically evaluates retrieved context sufficiency, rewrites ambiguous queries, and retries retrieval before attempting generation.
-3. **Multi-Tenant Security & Isolation**: Relational document ownership enforced via PostgreSQL row-level validation combined with vector-level candidate filtering in FAISS.
+1. **Source provenance**: Returned citation anchors are validated against budgeted chunks owned by the requesting user. A lexical support heuristic is applied, not a formal entailment model.
+2. **Bounded workflow control**: LangGraph applies deterministic query analysis, follow-up resolution, retrieval sufficiency checks, and bounded retries. It is a workflow state graph, not an autonomous agent team.
+3. **Owner-scoped access**: API ownership checks and authorized-document filtering are enforced before retrieved context and citations are accepted.
 
 ---
 
@@ -26,7 +26,7 @@ flowchart TB
     end
 
     subgraph ServiceLayer ["Core Service & RAG Engine"]
-        IngestSvc["Document Ingestion Service\n(Extractors: PDF, DOCX, TXT, MD, CSV)"]
+        IngestSvc["Document Ingestion Service\n(PDF/DOCX/TXT/MD/CSV/XLSX/PPTX + OCR images)"]
         ChunkSvc["Metadata-Aware Chunking Engine\n(Recursive Character Splitter)"]
         EmbedSvc["Embedding Service\n(Hugging Face BAAI/bge-small-en-v1.5)"]
         RetrieverSvc["Hybrid Search Engine\n(Dense FAISS + Sparse BM25 + RRF)"]
@@ -71,12 +71,18 @@ flowchart TB
     API --> Redis
 ```
 
+## Phase 3 generation and evidence behavior
+
+The current graph retains hybrid retrieval and reranking in the retrieval service, then builds a deduplicated context bounded by a character cap and an estimated lexical-token budget. Context chunks receive `[S#]` anchors. The prompt marks document text as untrusted; generation output is checked for known anchors, citations on substantive sentences, and minimum lexical overlap with the cited chunks. This check is a heuristic and is not an entailment model. Chat, summary, and comparison calls use the configured OpenAI-compatible LLM adapter. Large summary/comparison inputs use bounded chunk groups and hierarchical notes; configured total-input and comparison-document caps fail explicitly instead of silently truncating the input.
+
+When the provider is unavailable, chat may return a visibly labelled extractive passage and summarization may return a labelled extractive response. Comparison returns an explicit unavailable result instead of claiming analysis. `MAX_INTELLIGENCE_INPUT_CHARS` caps total chunk text and `MAX_COMPARISON_DOCUMENTS` caps the number of comparison inputs. Summary API accepts optional `section` and `detail=concise|detailed`; section selection is lexical chunk matching, not a semantic section parser. Production/staging require a real configured provider; `mock` is test-only. Frontend streaming is not implemented.
+
 ---
 
 ## 3. Core Component Breakdown
 
 ### 3.1 Frontend (React + Vite + Tailwind CSS)
-- **Role**: Single Page Application (SPA) providing document management, conversational chat with interactive citations, multi-document comparison views, and real-time streaming tokens.
+- **Role**: Single Page Application (SPA) providing document management, conversational chat with source cards, multi-document comparison views, and request/response (non-streaming) answers.
 - **Key Modules**:
   - `DocumentManager`: Drag-and-drop upload, status tracking, chunk inspector, file deletion.
   - `ChatInterface`: Threaded chat sessions, optimistic UI updates, source badge popovers with highlighted text snippets.
@@ -84,7 +90,7 @@ flowchart TB
   - `EvaluationDashboard`: Visual charts displaying latency metrics, precision/recall, and faithfulness distribution.
 
 ### 3.2 Backend API (FastAPI + Pydantic v2 + Uvicorn)
-- **Role**: Asynchronous REST API providing high-throughput endpoints, strict schema validation, dependency-injected database sessions, and asynchronous background tasks for heavy ingestion jobs.
+- **Role**: Async REST API with strict schema validation and dependency-injected PostgreSQL sessions. Document parsing, OCR, embedding, and indexing currently run synchronously during upload; a durable queued worker/progress API is not implemented.
 - **Key Modules**:
   - `api/v1/auth`: JWT user registration, login, token refresh, and user profile management.
   - `api/v1/documents`: Secure file uploads, metadata extraction, chunking triggers, and deletion cascades.
@@ -117,23 +123,19 @@ sequenceDiagram
     participant FAISS as FAISS Index
 
     User->>API: POST /api/v1/documents/upload (multipart/form-data)
-    API->>API: Validate MIME type, size limit (20MB), sanitize filename
-    API->>Disk: Store sanitized raw file on disk
-    API->>DB: Insert Document record (status="PROCESSING")
-    API-->>User: 202 Accepted (document_id, status="PROCESSING")
-    
-    rect rgb(240, 245, 255)
-    Note over API,FAISS: Async Processing Worker
-    API->>Extractor: Extract text & page markers (PDF/DOCX/TXT/MD/CSV)
-    Extractor-->>Chunker: Raw text blocks with page/row metadata
-    Chunker->>Chunker: Recursive split (chunk_size=500, overlap=100)
-    Chunker->>Embedder: Batch text chunks
-    Embedder-->>Embedder: Compute BGE vectors & normalize (L2)
-    Embedder->>FAISS: Add vectors to user-isolated index partition
-    Embedder->>DB: Insert DocumentChunk records with FAISS vector IDs
-    API->>DB: Update Document status="COMPLETED", chunk_count=N
-    end
+    API->>API: Bounded read, signature/archive checks, generated owner-scoped storage path
+    API->>Extractor: Extract PDF/DOCX/TXT/MD/CSV/XLSX/PPTX or optional OCR image/scanned page
+    Extractor-->>Chunker: Page/sheet/slide/row text with provenance metadata
+    Chunker->>Chunker: Recursive split within source blocks; preserve offsets and source metadata
+    API->>Disk: Persist original file
+    API->>DB: Persist document and chunks (PROCESSING state)
+    API->>Embedder: Generate chunk embeddings
+    Embedder->>FAISS: Add owner-tagged chunks under process-local lock
+    API->>DB: Mark PROCESSED after indexing succeeds
+    API-->>User: 201 response after processing completes
 ```
+
+Uploads fingerprint file bytes with SHA-256. Identical content for the same owner returns HTTP 409; an updated file with the same filename creates a linked version. `FAILED` documents can be retried from the preserved original. This remains synchronous and does not expose durable per-stage progress. OCR is opt-in (`OCR_ENABLED`) and requires Tesseract; scanned pages without successful OCR are not treated as searchable.
 
 ### 4.2 Query & Agentic RAG Flow (Read Path)
 
@@ -164,7 +166,7 @@ sequenceDiagram
         Graph->>LLM: Node 6: Generate answer with strict citation directives
         LLM-->>Graph: Generated answer with citation markers [1], [2]
         Graph->>Graph: Node 7: Extract & validate citations against chunks
-        Graph->>Graph: Node 8: Faithfulness validation (NLI check)
+        Graph->>Graph: Citation provenance and lexical support heuristic
     else Context Insufficient (retry_count < max_retries)
         Graph->>Graph: Node 2: Reformulate query with expanded keywords -> Loop to Node 3
     else Retries Exhausted

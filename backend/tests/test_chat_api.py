@@ -5,18 +5,11 @@ from httpx import AsyncClient
 
 from app.rag.llm_service import MockLLMService
 from app.rag.rag_service import rag_service
-from app.services.document_service import document_service
-from app.vectorstore.manager import vector_store_manager
 
 
 @pytest.fixture(autouse=True)
 def clean_stores():
-    """Ensure stores are clean before each test."""
-    document_service.clear()
-    vector_store_manager.clear()
     yield
-    document_service.clear()
-    vector_store_manager.clear()
 
 
 @pytest.mark.asyncio

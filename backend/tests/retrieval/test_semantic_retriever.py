@@ -13,7 +13,7 @@ class FakeVectorStoreManager:
         self.last_top_k = None
         self.last_doc_id = None
 
-    def search(self, query: str, top_k: int = 5, document_id: str = None):
+    def search(self, query: str, user_id: str, top_k: int = 5, document_id: str = None):
         self.last_query = query
         self.last_top_k = top_k
         self.last_doc_id = document_id
@@ -34,7 +34,7 @@ def test_semantic_retriever_converts_search_results():
     fake_mgr = FakeVectorStoreManager(items=[sample_item])
     retriever = SemanticRetriever(store_manager=fake_mgr)
 
-    candidates = retriever.retrieve(query="semantic query", top_k=4, document_id="doc-1")
+    candidates = retriever.retrieve(query="semantic query", user_id="user-test", top_k=4, document_id="doc-1")
 
     assert len(candidates) == 1
     cand = candidates[0]
@@ -51,5 +51,5 @@ def test_semantic_retriever_empty():
     fake_mgr = FakeVectorStoreManager(items=[])
     retriever = SemanticRetriever(store_manager=fake_mgr)
 
-    candidates = retriever.retrieve(query="nonexistent")
+    candidates = retriever.retrieve(query="nonexistent", user_id="user-test")
     assert candidates == []

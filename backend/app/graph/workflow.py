@@ -54,6 +54,7 @@ def build_rag_graph(nodes: Optional[RAGGraphNodes] = None) -> CompiledStateGraph
     workflow.add_node("evaluate_context", node_handler.evaluate_context_node)
     workflow.add_node("generate_answer", node_handler.generate_answer_node)
     workflow.add_node("build_citations", node_handler.build_citations_node)
+    workflow.add_node("validate_citations", node_handler.validate_citations_node)
     workflow.add_node("check_groundedness", node_handler.check_groundedness_node)
     workflow.add_node("fallback", node_handler.fallback_node)
 
@@ -78,7 +79,8 @@ def build_rag_graph(nodes: Optional[RAGGraphNodes] = None) -> CompiledStateGraph
 
     # 4. Generation & Provenance Flow
     workflow.add_edge("generate_answer", "build_citations")
-    workflow.add_edge("build_citations", "check_groundedness")
+    workflow.add_edge("build_citations", "validate_citations")
+    workflow.add_edge("validate_citations", "check_groundedness")
 
     # 5. Conditional Branching after Groundedness Validation
     workflow.add_conditional_edges(

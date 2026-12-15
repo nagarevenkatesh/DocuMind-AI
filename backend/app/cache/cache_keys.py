@@ -9,6 +9,8 @@ def generate_rag_cache_key(
     document_id: Optional[str] = None,
     top_k: Optional[int] = None,
     user_id: Optional[str] = None,
+    llm_profile: Optional[str] = None,
+    corpus_version: Optional[str] = None,
 ) -> str:
     """
     Generate a deterministic, secure Redis cache key for RAG queries.
@@ -30,7 +32,7 @@ def generate_rag_cache_key(
     query_hash = hashlib.sha256(normalized_query.encode("utf-8")).hexdigest()[:16]
 
     # 2. Compute scope hash covering document filter and top_k
-    scope_str = f"doc:{document_id or 'all'}|k:{top_k or 5}"
+    scope_str = f"doc:{document_id or 'all'}|k:{top_k or 5}|llm:{llm_profile or 'default'}|corpus:{corpus_version or 'unknown'}"
     scope_hash = hashlib.sha256(scope_str.encode("utf-8")).hexdigest()[:16]
 
     # 3. User isolation partition

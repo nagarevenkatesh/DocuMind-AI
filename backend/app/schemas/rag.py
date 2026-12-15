@@ -36,6 +36,7 @@ class RAGQueryRequest(BaseModel):
 class RAGSource(BaseModel):
     """Schema representing an individual retrieved source chunk cited in the answer."""
 
+    source_id: Optional[str] = Field(None, description="Citation anchor such as [S1] in generated text")
     chunk_id: str = Field(..., description="Unique UUID of the retrieved chunk")
     document_id: str = Field(..., description="Parent document UUID")
     filename: str = Field(..., description="Source filename")
@@ -54,6 +55,9 @@ class RAGResponse(BaseModel):
     context_chunks_count: int = Field(0, description="Total number of chunks retained in the LLM context")
     conversation_id: Optional[str] = Field(None, description="Conversation session UUID if multi-turn")
     resolved_query: Optional[str] = Field(None, description="Context-resolved query if follow-up resolution occurred")
-    grounded: bool = Field(True, description="Whether the answer was validated as grounded in retrieved evidence")
+    grounded: bool = Field(False, description="Whether the answer passed citation provenance and lexical support checks")
     retry_count: int = Field(0, description="Number of agentic retrieval retries performed")
     is_fallback: bool = Field(False, description="True if answer is a controlled insufficient-information fallback")
+    generation_mode: str = Field("llm", description="llm or clearly labelled extractive fallback")
+    generation_message: Optional[str] = Field(None, description="User-facing notice about the selected generation mode")
+    citation_valid: bool = Field(False, description="Whether cited anchors passed provenance and lexical checks")

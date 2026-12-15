@@ -11,6 +11,7 @@ export const DocumentList = ({
   onSummarize,
   onChat,
   onDelete,
+  onRetry,
   onUploadClick,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -33,7 +34,7 @@ export const DocumentList = ({
     return matchesSearch && matchesFormat;
   });
 
-  const formats = ['ALL', 'PDF', 'DOCX', 'TXT', 'MD', 'CSV'];
+  const formats = ['ALL', 'PDF', 'DOCX', 'TXT', 'MD', 'CSV', 'XLSX', 'PPTX', 'PNG', 'JPG', 'TIFF'];
 
   const getFormatBadge = (type) => {
     switch (type?.toLowerCase()) {
@@ -151,6 +152,7 @@ export const DocumentList = ({
               onSummarize={onSummarize}
               onChat={onChat}
               onDelete={onDelete}
+              onRetry={onRetry}
             />
           ))}
         </div>
@@ -165,6 +167,7 @@ export const DocumentList = ({
                   <th className="py-2.5 px-4">Format</th>
                   <th className="py-2.5 px-4">Size</th>
                   <th className="py-2.5 px-4">Chunks</th>
+                  <th className="py-2.5 px-4">Status</th>
                   <th className="py-2.5 px-4">Uploaded</th>
                   <th className="py-2.5 px-4 text-right">Actions</th>
                 </tr>
@@ -185,6 +188,7 @@ export const DocumentList = ({
                     <td className="py-2.5 px-4 text-slate-300 font-mono text-[11px]">
                       {doc.chunk_count || 0}
                     </td>
+                    <td className="py-2.5 px-4"><Badge variant={doc.status === 'PROCESSED' ? 'success' : doc.status === 'FAILED' ? 'danger' : 'warning'} size="sm">{doc.status || 'PROCESSED'}</Badge></td>
                     <td className="py-2.5 px-4 text-slate-400 text-[11px]">
                       {formatDate(doc.upload_timestamp)}
                     </td>
@@ -199,18 +203,21 @@ export const DocumentList = ({
                         </button>
                         <button
                           onClick={() => onSummarize(doc.document_id)}
-                          className="p-1 text-slate-400 hover:text-indigo-300 hover:bg-slate-800 rounded transition-colors"
+                          disabled={doc.status && doc.status !== 'PROCESSED'}
+                          className="p-1 text-slate-400 hover:text-indigo-300 hover:bg-slate-800 rounded transition-colors disabled:text-slate-600 disabled:cursor-not-allowed"
                           title="Summarize"
                         >
                           <FileSearch className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => onChat(doc.document_id)}
-                          className="p-1 text-slate-400 hover:text-emerald-300 hover:bg-slate-800 rounded transition-colors"
+                          disabled={doc.status && doc.status !== 'PROCESSED'}
+                          className="p-1 text-slate-400 hover:text-emerald-300 hover:bg-slate-800 rounded transition-colors disabled:text-slate-600 disabled:cursor-not-allowed"
                           title="Chat"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
                         </button>
+                        {doc.status === 'FAILED' && onRetry && <button onClick={() => onRetry(doc.document_id)} className="p-1 text-amber-300" title="Retry processing" aria-label="Retry processing">↻</button>}
                         <button
                           onClick={() => onDelete(doc.document_id)}
                           className="p-1 text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 rounded transition-colors"

@@ -38,6 +38,7 @@ class RAGRetriever:
     def retrieve(
         self,
         query: str,
+        user_id: str,
         top_k: Optional[int] = None,
         document_id: Optional[str] = None,
         min_score: Optional[float] = None,
@@ -60,12 +61,13 @@ class RAGRetriever:
         )
 
         logger.info(
-            f"Executing hybrid RAG retrieval for query='{query[:40]}...' "
-            f"(top_k={effective_top_k}, doc_filter={document_id}, min_score={effective_min_score})"
+            "Executing hybrid RAG retrieval (query_chars=%s, top_k=%s, document_filter=%s, min_score=%s).",
+            len(query), effective_top_k, bool(document_id), effective_min_score,
         )
 
         candidates = self.hybrid_service.search(
             query=query,
+            user_id=user_id,
             top_k=effective_top_k,
             document_id=document_id,
         )

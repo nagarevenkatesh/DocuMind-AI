@@ -11,11 +11,7 @@ from app.conversation.models import (
     MessageRole,
 )
 from app.conversation.service import ConversationService, conversation_service
-from app.conversation.store import (
-    BaseConversationStore,
-    InMemoryConversationStore,
-    conversation_store,
-)
+from app.conversation.store import PostgresConversationStore, conversation_store
 
 __all__ = [
     "MessageRole",
@@ -26,8 +22,7 @@ __all__ = [
     "ConversationResponse",
     "ConversationListResponse",
     "MessageListResponse",
-    "BaseConversationStore",
-    "InMemoryConversationStore",
+    "PostgresConversationStore",
     "conversation_store",
     "ConversationService",
     "conversation_service",

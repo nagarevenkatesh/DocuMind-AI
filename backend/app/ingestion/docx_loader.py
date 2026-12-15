@@ -40,7 +40,7 @@ class DocxDocumentLoader(BaseDocumentLoader):
             EmptyDocumentException: If document contains no extractable text.
             DocumentExtractionException: On parsing error.
         """
-        logger.info(f"Extracting text from DOCX: '{filename}' ({len(file_bytes)} bytes)")
+        logger.info(f"Extracting text from DOCX ({len(file_bytes)} bytes).")
 
         try:
             stream = io.BytesIO(file_bytes)
@@ -95,7 +95,7 @@ class DocxDocumentLoader(BaseDocumentLoader):
             cleaned_text = TextCleaner.clean(raw_combined)
 
             if not cleaned_text:
-                logger.warning(f"DOCX '{filename}' yielded 0 extractable text characters.")
+                logger.warning("DOCX yielded 0 extractable text characters.")
                 raise EmptyDocumentException(f"The DOCX document '{filename}' contains no extractable text.")
 
             # DOCX files do not have explicit physical page breaks without rendering,
@@ -111,7 +111,7 @@ class DocxDocumentLoader(BaseDocumentLoader):
             ]
 
             logger.info(
-                f"DOCX extraction successful: '{filename}' ({heading_count} headings, "
+                f"DOCX extraction successful ({heading_count} headings, "
                 f"{table_count} tables, {len(cleaned_text)} characters)"
             )
 
@@ -123,14 +123,19 @@ class DocxDocumentLoader(BaseDocumentLoader):
                     "heading_count": heading_count,
                     "table_count": table_count,
                     "paragraph_count": len(doc.paragraphs),
+                    "title": doc.core_properties.title or None,
+                    "author": doc.core_properties.author or None,
+                    "created_at": doc.core_properties.created.isoformat() if doc.core_properties.created else None,
+                    "modified_at": doc.core_properties.modified.isoformat() if doc.core_properties.modified else None,
+                    "extraction_method": "python-docx",
                 },
             )
 
         except (EmptyDocumentException, CorruptedFileException):
             raise
         except (PackageNotFoundError, zipfile.BadZipFile, KeyError, ValueError) as pkg_err:
-            logger.error(f"Invalid or corrupted DOCX package in '{filename}': {pkg_err}")
+            logger.error("Invalid or corrupted DOCX package.")
             raise CorruptedFileException(f"The DOCX file '{filename}' is corrupted or not a valid Word document.")
         except Exception as e:
-            logger.exception(f"Unexpected error extracting DOCX '{filename}': {e}")
+            logger.error("Unexpected error extracting DOCX.", exc_info=False)
             raise DocumentExtractionException(f"Failed to extract text from DOCX '{filename}': {str(e)}")

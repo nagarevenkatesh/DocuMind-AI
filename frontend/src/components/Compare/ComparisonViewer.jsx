@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   GitCompare,
   CheckCircle2,
@@ -12,6 +13,7 @@ import {
 import Badge from '../Common/Badge';
 
 export const ComparisonViewer = ({ comparisonData }) => {
+  const navigate = useNavigate();
   if (!comparisonData) return null;
 
   const {
@@ -25,6 +27,8 @@ export const ComparisonViewer = ({ comparisonData }) => {
     conflicts_or_inconsistencies = [],
     important_changes = [],
     sources = [],
+    generation_mode = 'llm',
+    document_findings = {},
   } = comparisonData;
 
   const safeDocNames = Array.isArray(document_names) ? document_names : [];
@@ -56,7 +60,7 @@ export const ComparisonViewer = ({ comparisonData }) => {
           </div>
         </div>
         <Badge variant="info" size="md">
-          {safeDocNames.length} Documents Compared
+          {generation_mode === 'extractive_fallback' ? 'LLM unavailable' : `${safeDocNames.length} Documents Compared`}
         </Badge>
       </div>
 
@@ -166,6 +170,26 @@ export const ComparisonViewer = ({ comparisonData }) => {
         </div>
       </div>
 
+      {Object.keys(document_findings || {}).length > 0 && (
+        <section className="p-4 surface-card border-slate-800 space-y-3" aria-label="Findings by document">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">Findings by document</h4>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {Object.entries(document_findings).map(([documentId, findings]) => {
+              const idx = (comparisonData.document_ids || []).indexOf(documentId);
+              const name = safeDocNames[idx] || documentId;
+              return (
+                <div key={documentId} className="rounded-lg border border-slate-800 bg-slate-950 p-3">
+                  <h5 className="mb-2 text-xs font-medium text-indigo-300">{name}</h5>
+                  <ul className="space-y-1 text-xs text-slate-300">
+                    {(Array.isArray(findings) ? findings : []).map((finding, findingIndex) => <li key={findingIndex}>{finding}</li>)}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Unique Points Two-Column Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         {/* Doc A Unique */}
@@ -235,6 +259,7 @@ export const ComparisonViewer = ({ comparisonData }) => {
                 <p className="font-mono text-[11px] leading-relaxed text-slate-400 line-clamp-2">
                   "{src.snippet || src.content || '...'}"
                 </p>
+                <button type="button" onClick={() => navigate('/documents', { state: { openDocumentId: src.document_id } })} className="mt-2 text-[11px] text-indigo-300 underline underline-offset-2">Open source</button>
               </div>
             ))}
           </div>

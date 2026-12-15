@@ -298,7 +298,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
         status.HTTP_503_SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
     }
     code = code_map.get(exc.status_code, "HTTP_ERROR")
-    logger.warning(f"HTTP exception on {request.method} {request.url.path}: {exc.status_code} - {exc.detail}")
+    logger.warning(f"HTTP exception on {request.method} {request.url.path}: {exc.status_code}.")
     return create_error_response(
         status_code=exc.status_code,
         code=code,
@@ -320,7 +320,8 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
             }
         )
 
-    logger.warning(f"Validation error on {request.method} {request.url.path}: {errors}")
+    logger.warning("Validation error on %s %s (field_count=%s).",
+                   request.method, request.url.path, len(errors))
     return create_error_response(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         code="VALIDATION_ERROR",
@@ -332,9 +333,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 async def documind_exception_handler(request: Request, exc: DocuMindException) -> JSONResponse:
     """Handle custom application-level exceptions."""
-    logger.warning(
-        f"DocuMindException on {request.method} {request.url.path}: [{exc.code}] {exc.message}"
-    )
+    logger.warning(f"DocuMindException on {request.method} {request.url.path}: [{exc.code}].")
     return create_error_response(
         status_code=exc.status_code,
         code=exc.code,
@@ -347,7 +346,11 @@ async def documind_exception_handler(request: Request, exc: DocuMindException) -
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Catch-all handler for unexpected internal server errors."""
     settings = get_settings()
-    logger.exception(f"Unhandled exception on {request.method} {request.url.path}: {str(exc)}")
+    if settings.is_development:
+        logger.exception("Unhandled exception on %s %s", request.method, request.url.path)
+    else:
+        logger.error("Unhandled exception on %s %s (category=%s)",
+                     request.method, request.url.path, type(exc).__name__)
 
     # In development mode, provide error string in details; in production/test, keep generic
     details = str(exc) if settings.is_development else None

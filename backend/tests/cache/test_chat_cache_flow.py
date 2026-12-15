@@ -67,10 +67,12 @@ async def test_chat_query_conversational_bypass(async_client: AsyncClient, enabl
     """
     with patch.object(cache_service, "get", new_callable=AsyncMock) as spy_get, \
          patch.object(cache_service, "set", new_callable=AsyncMock) as spy_set:
+        created = await async_client.post("/api/v1/conversations", json={"title": "Cache bypass"})
+        assert created.status_code == 201
 
         payload = {
             "query": "Which one is the most significant?",
-            "conversation_id": "conv-test-session-123",
+            "conversation_id": created.json()["data"]["conversation_id"],
             "top_k": 3,
         }
 

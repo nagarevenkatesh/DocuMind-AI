@@ -1,6 +1,9 @@
 """Vector Store Manager coordinating embeddings, FAISS indexing, metadata persistence, and semantic search."""
 
 from pathlib import Path
+from functools import wraps
+from threading import RLock
+import shutil
 from typing import List, Optional
 import numpy as np
 
@@ -13,6 +16,14 @@ from app.vectorstore.faiss_store import FAISSStore
 from app.vectorstore.metadata_store import MetadataStore
 
 logger = get_logger("vectorstore.manager")
+
+
+def _synchronized(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return wrapped
 
 
 class VectorStoreManager:
@@ -34,7 +45,9 @@ class VectorStoreManager:
         self.metadata_store = MetadataStore()
 
         self._initialized = False
+        self._lock = RLock()
 
+    @_synchronized
     def initialize(self) -> None:
         """Load existing on-disk FAISS index and metadata if present."""
         if self._initialized:
@@ -52,13 +65,6 @@ class VectorStoreManager:
                     f"while MetadataStore has {self.metadata_store.total_records} records. "
                     "Rebuilding metadata mapping from available state."
                 )
-
-        # Hydrate DocumentService in-memory store from persisted metadata
-        try:
-            from app.services.document_service import document_service
-            document_service.hydrate_from_metadata(self.metadata_store.get_all_records())
-        except Exception as hyd_err:
-            logger.warning(f"Document store startup hydration non-fatal warning: {hyd_err}")
 
         self._initialized = True
         logger.info(
@@ -80,6 +86,7 @@ class VectorStoreManager:
         """Check if vector store contains zero vectors."""
         return self.faiss_store.total_vectors == 0
 
+    @_synchronized
     def index_document(self, document: IngestedDocument) -> int:
         """Embed and index all chunks of an ingested document into FAISS and metadata store.
 
@@ -94,12 +101,12 @@ class VectorStoreManager:
 
         chunks = document.chunks
         if not chunks:
-            logger.info(f"Document '{document.original_filename}' has 0 chunks. Nothing to index.")
+            logger.info("Document has 0 chunks. Nothing to index.")
             return 0
 
         chunk_texts = [c.content for c in chunks]
         logger.info(
-            f"Generating embeddings for {len(chunk_texts)} chunks of document '{document.original_filename}'..."
+            f"Generating embeddings for {len(chunk_texts)} document chunks..."
         )
 
         # 1. Compute batch embeddings (L2-normalized)
@@ -129,14 +136,16 @@ class VectorStoreManager:
         self.save()
 
         logger.info(
-            f"Successfully indexed document '{document.original_filename}' ({len(chunks)} chunks). "
+            f"Successfully indexed document ({len(chunks)} chunks). "
             f"Total vectors in store: {self.faiss_store.total_vectors}"
         )
         return len(chunks)
 
+    @_synchronized
     def search(
         self,
         query: str,
+        user_id: str,
         top_k: int = 5,
         document_id: Optional[str] = None,
     ) -> List[SearchResultItem]:
@@ -160,10 +169,30 @@ class VectorStoreManager:
         # 1. Embed query (L2-normalized)
         query_vector = self.embedding_service.embed_text(query.strip())
 
-        # 2. Search FAISS index
-        # If filtering by document_id, search for more candidates to ensure top_k matching
-        search_k = min(self.total_vectors, top_k * 4 if document_id else top_k)
-        scores, indices = self.faiss_store.search(query_vector, top_k=search_k)
+        # 2. Select this owner's vector IDs before similarity scoring. The
+        # shared on-disk FAISS index remains unchanged, but cross-tenant vectors
+        # do not participate in this query's candidate ranking.
+        if not user_id or not user_id.strip():
+            return []
+
+        authorized_ids = []
+        authorized_records = {}
+        for vector_id, record in self.metadata_store.get_all_records().items():
+            record_user_id = record.get("user_id") or record.get("metadata", {}).get("user_id")
+            if record_user_id == user_id and (not document_id or record.get("document_id") == document_id):
+                authorized_ids.append(int(vector_id))
+                authorized_records[int(vector_id)] = record
+        if not authorized_ids:
+            return []
+
+        query_row = np.asarray(query_vector, dtype=np.float32).reshape(-1)
+        owner_vectors = np.vstack([
+            self.faiss_store.index.reconstruct(vector_id) for vector_id in authorized_ids
+        ])
+        owner_scores = owner_vectors @ query_row
+        order = np.argsort(-owner_scores)[: max(0, top_k)]
+        scores = owner_scores[order]
+        indices = np.asarray([authorized_ids[idx] for idx in order], dtype=np.int64)
 
         results: List[SearchResultItem] = []
 
@@ -171,12 +200,8 @@ class VectorStoreManager:
             if faiss_id == -1:
                 continue
 
-            record = self.metadata_store.get_record(int(faiss_id))
+            record = authorized_records.get(int(faiss_id))
             if not record:
-                continue
-
-            # Apply document_id filter if provided
-            if document_id and record.get("document_id") != document_id:
                 continue
 
             # Construct clean SearchResultItem
@@ -196,9 +221,10 @@ class VectorStoreManager:
             if len(results) >= top_k:
                 break
 
-        logger.info(f"Semantic search completed for query: '{query[:40]}...' -> {len(results)} matches retrieved.")
+        logger.info(f"Semantic search completed -> {len(results)} matches retrieved.")
         return results
 
+    @_synchronized
     def delete_document(self, document_id: str) -> int:
         """Remove all chunks associated with a document UUID and rebuild the FAISS index.
 
@@ -227,12 +253,14 @@ class VectorStoreManager:
         logger.info(f"Document '{document_id}' purged from vector store. Remaining vectors: {self.total_vectors}")
         return self.total_vectors
 
+    @_synchronized
     def save(self) -> None:
         """Persist both the FAISS index binary and metadata mapping JSON to disk."""
         self.index_dir.mkdir(parents=True, exist_ok=True)
         self.faiss_store.save(str(self.index_file))
         self.metadata_store.save(str(self.metadata_file))
 
+    @_synchronized
     def clear(self) -> None:
         """Clear both the in-memory index and disk files."""
         self.faiss_store.clear()
@@ -241,10 +269,30 @@ class VectorStoreManager:
             self.index_file.unlink()
         if self.metadata_file.exists():
             self.metadata_file.unlink()
+
+    @_synchronized
+    def rebuild_from_documents(self, documents: list[IngestedDocument]) -> int:
+        """Reconstruct derived FAISS/metadata state from canonical PostgreSQL chunk rows."""
+        # Keep a one-time copy of any pre-PostgreSQL index files before replacing
+        # them. They are not served as canonical data, but remain available for
+        # an operator-assisted recovery/migration if legacy state must be examined.
+        for source in (self.index_file, self.metadata_file):
+            backup = source.with_name(f"legacy-before-postgres-{source.name}")
+            if source.exists() and not backup.exists():
+                shutil.copy2(source, backup)
+        self.faiss_store.clear()
+        self.metadata_store.clear()
+        self._initialized = True
+        count = 0
+        for document in documents:
+            count += self.index_document(document)
+        if not documents:
+            self.save()
+        return count
     def health_check(self) -> dict:
         """Lightweight health probe reporting vector store readiness without index rebuilding."""
         return {
-            "status": "healthy" if self._initialized else "healthy",
+            "status": "healthy" if self._initialized else "unhealthy",
             "initialized": self._initialized,
             "total_vectors": self.total_vectors,
             "total_chunks": self.total_chunks,

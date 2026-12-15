@@ -8,6 +8,7 @@ def test_fusion_deduplication_combines_methods():
     sem_cand = RetrievalCandidate(
         chunk_id="chunk-shared",
         document_id="doc-1",
+        user_id="user-test",
         filename="guide.pdf",
         page_number=1,
         chunk_index=0,
@@ -20,6 +21,7 @@ def test_fusion_deduplication_combines_methods():
     kw_cand = RetrievalCandidate(
         chunk_id="chunk-shared",
         document_id="doc-1",
+        user_id="user-test",
         filename="guide.pdf",
         page_number=1,
         chunk_index=0,
@@ -46,6 +48,7 @@ def test_fusion_weighted_score_calculation():
     c1 = RetrievalCandidate(
         chunk_id="c1",
         document_id="d1",
+        user_id="user-test",
         filename="f1.txt",
         chunk_index=0,
         content="High semantic, low BM25",
@@ -56,6 +59,7 @@ def test_fusion_weighted_score_calculation():
     c2 = RetrievalCandidate(
         chunk_id="c2",
         document_id="d1",
+        user_id="user-test",
         filename="f2.txt",
         chunk_index=0,
         content="Low semantic, high BM25",
@@ -66,6 +70,7 @@ def test_fusion_weighted_score_calculation():
     c3 = RetrievalCandidate(
         chunk_id="c1",
         document_id="d1",
+        user_id="user-test",
         filename="f1.txt",
         chunk_index=0,
         content="High semantic, low BM25",
@@ -76,6 +81,7 @@ def test_fusion_weighted_score_calculation():
     c4 = RetrievalCandidate(
         chunk_id="c2",
         document_id="d1",
+        user_id="user-test",
         filename="f2.txt",
         chunk_index=0,
         content="Low semantic, high BM25",
@@ -96,6 +102,7 @@ def test_fusion_rrf_method():
     c1 = RetrievalCandidate(
         chunk_id="c1",
         document_id="d1",
+        user_id="user-test",
         filename="f1.txt",
         chunk_index=0,
         content="Rank 1 in semantic",
@@ -106,6 +113,7 @@ def test_fusion_rrf_method():
     c2 = RetrievalCandidate(
         chunk_id="c2",
         document_id="d1",
+        user_id="user-test",
         filename="f2.txt",
         chunk_index=0,
         content="Rank 1 in BM25",

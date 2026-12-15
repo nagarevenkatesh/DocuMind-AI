@@ -1,22 +1,25 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/Auth/ProtectedRoute';
 import AppLayout from './components/Layout/AppLayout';
 
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import DashboardPage from './pages/DashboardPage';
-import DocumentsPage from './pages/DocumentsPage';
-import ChatPage from './pages/ChatPage';
-import SummarizePage from './pages/SummarizePage';
-import ComparePage from './pages/ComparePage';
-import NotFoundPage from './pages/NotFoundPage';
+import LoadingSpinner from './components/Common/LoadingSpinner';
+
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const DocumentsPage = lazy(() => import('./pages/DocumentsPage'));
+const ChatPage = lazy(() => import('./pages/ChatPage'));
+const SummarizePage = lazy(() => import('./pages/SummarizePage'));
+const ComparePage = lazy(() => import('./pages/ComparePage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 export const App = () => {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <Suspense fallback={<main className="min-h-screen grid place-items-center"><LoadingSpinner size="lg" text="Loading DocuMind…" /></main>}>
         <Routes>
           {/* Public Auth Routes */}
           <Route path="/login" element={<LoginPage />} />
@@ -41,6 +44,7 @@ export const App = () => {
           {/* 404 Catch-All */}
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
   );

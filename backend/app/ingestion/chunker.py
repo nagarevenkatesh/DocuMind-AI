@@ -66,52 +66,41 @@ class RecursiveCharacterChunker:
         if not text or not text.strip():
             return []
 
-        raw_chunks = self._split_text(text, self.separators)
+        segments = pages if pages else [ExtractedPage(text=text, char_start=0, char_end=len(text), metadata={})]
         chunks: List[DocumentChunk] = []
-        search_start_idx = 0
-
-        for idx, chunk_content in enumerate(raw_chunks):
-            # Locate character offset in original text
-            char_start = text.find(chunk_content, search_start_idx)
-            if char_start == -1:
-                char_start = search_start_idx
-            char_end = char_start + len(chunk_content)
-            search_start_idx = max(0, char_start + 1)
-
-            # Determine page number if page information is available
-            page_number = self._resolve_page_number(char_start, char_end, pages)
-
-            # Construct chunk metadata
-            chunk_metadata = {
-                "document_id": document_id,
-                "original_filename": original_filename,
-                "source_type": source_type,
-                "chunk_index": idx,
-                "char_start": char_start,
-                "char_end": char_end,
-            }
-            if page_number is not None:
-                chunk_metadata["page_number"] = page_number
-            if base_metadata:
-                chunk_metadata.update(base_metadata)
-
-            # Estimate token count (approx. 4 characters per token / word count)
-            approx_tokens = max(1, len(chunk_content) // 4)
-
-            chunk = DocumentChunk(
-                chunk_id=str(uuid4()),
-                document_id=document_id,
-                chunk_index=idx,
-                content=chunk_content,
-                char_start=char_start,
-                char_end=char_end,
-                token_count=approx_tokens,
-                metadata=chunk_metadata,
-            )
-            chunks.append(chunk)
+        seen = set()
+        for segment in segments:
+            raw_chunks = self._split_text(segment.text, self.separators)
+            cursor = 0
+            for chunk_content in raw_chunks:
+                if not chunk_content.strip():
+                    continue
+                local_start = segment.text.find(chunk_content, cursor)
+                if local_start < 0:
+                    local_start = cursor
+                local_end = local_start + len(chunk_content)
+                cursor = max(local_start + 1, local_end - self.chunk_overlap)
+                char_start = max(0, segment.char_start + local_start)
+                char_end = min(len(text), segment.char_start + local_end)
+                key = (char_start, char_end, chunk_content)
+                if key in seen:
+                    continue
+                seen.add(key)
+                idx = len(chunks)
+                chunk_metadata = {"document_id": document_id, "original_filename": original_filename,
+                    "source_type": source_type, "chunk_index": idx, "char_start": char_start,
+                    "char_end": char_end, "extraction_method": segment.metadata.get("extraction_method", "text")}
+                if segment.page_number is not None:
+                    chunk_metadata["page_number"] = segment.page_number
+                chunk_metadata.update(segment.metadata)
+                if base_metadata:
+                    chunk_metadata.update(base_metadata)
+                chunks.append(DocumentChunk(chunk_id=str(uuid4()), document_id=document_id, chunk_index=idx,
+                    content=chunk_content, char_start=char_start, char_end=char_end,
+                    token_count=max(1, len(chunk_content) // 4), metadata=chunk_metadata))
 
         logger.info(
-            f"Chunking complete for document '{original_filename}': "
+            f"Chunking complete for document: "
             f"{len(chunks)} chunks created (size={self.chunk_size}, overlap={self.chunk_overlap})"
         )
         return chunks

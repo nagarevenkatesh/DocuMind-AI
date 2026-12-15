@@ -55,12 +55,13 @@ Base API Prefix: `/api/v1`
 ## 2. Document Ingestion & Management
 
 ### `POST /api/v1/documents/upload`
-- **Description**: Upload and chunk a document (`.pdf`, `.docx`, `.txt`, `.md`, `.csv`).
+- **Description**: Validate, extract, chunk, persist, and index PDF, DOCX, TXT, MD, CSV, XLSX, PPTX, PNG, JPG/JPEG, or TIFF. Image and scanned-page OCR requires `OCR_ENABLED=true` and Tesseract.
 - **Form Parameters**:
   - `file`: Multipart binary document (Max: 20MB).
   - `chunk_size`: Optional character size (Default: 1000).
   - `chunk_overlap`: Optional overlap (Default: 150).
-- **Response (201 Created)**: Returns document ID, chunk count, file size, and chunks preview.
+- **Response (201 Created)**: Returned after synchronous processing; includes document ID, status, version number, chunk count, and a short chunk preview. Processing does not yet run as a durable async job.
+- Identical uploads by the same user return HTTP 409. Updated content with the same filename is stored as a new linked version.
 
 ### `GET /api/v1/documents`
 - **Description**: List all ingested documents.
@@ -70,9 +71,18 @@ Base API Prefix: `/api/v1`
 - **Description**: Get full document metadata and all generated text chunks.
 - **Response (200 OK)**: Returns `DocumentDetailResponse` with chunk list.
 
+### `GET /api/v1/documents/{document_id}/versions`
+- **Description**: List same-owner versions for the document filename. Ownership of the requested document is verified first.
+
 ### `DELETE /api/v1/documents/{document_id}`
 - **Description**: Delete document, prune vectors from FAISS, and invalidate RAG cache.
 - **Response (200 OK)**: Returns confirmation message.
+
+### `GET /api/v1/documents/{document_id}/file`
+- **Description**: Stream the stored original after authentication and owner verification.
+
+### `POST /api/v1/documents/{document_id}/retry`
+- **Description**: Re-extract and re-index an owned document in `FAILED` status from its original stored upload. Retry is synchronous.
 
 ---
 
@@ -80,6 +90,8 @@ Base API Prefix: `/api/v1`
 
 ### `POST /api/v1/documents/{document_id}/summarize`
 - **Description**: Generate a grounded, structured executive summary with findings, risks, and chunk citations.
+- **Optional query parameters**: `section` filters passages by lexical overlap with a section/topic phrase; `detail` is `concise` or `detailed`. This is chunk matching, not a semantic section parser.
+- Responses include `generation_mode` (`llm` or `extractive_fallback`); fallback output is not an LLM summary. The schema includes key entities, dates, and figures where supported.
 - **Response (200 OK)**:
   ```json
   {
@@ -104,6 +116,7 @@ Base API Prefix: `/api/v1`
 
 ### `POST /api/v1/documents/compare`
 - **Description**: Compare two or more documents to identify similarities, differences, and factual conflicts.
+- Comparisons are LLM-generated across chunk groups with citation validation; there is a configurable maximum document count and aggregate text size. Provider-unavailable responses are labelled and contain no synthetic findings.
 - **Request Body**:
   ```json
   {
@@ -129,7 +142,8 @@ Base API Prefix: `/api/v1`
 - **Response (200 OK)**: List of matching chunks with similarity scores.
 
 ### `POST /api/v1/chat/query`
-- **Description**: Execute an end-to-end agentic RAG query via LangGraph with hybrid retrieval, reranking, anti-hallucination checking, and Redis caching.
+- **Description**: Execute a bounded LangGraph workflow using owner-scoped hybrid retrieval, reranking, a configurable backend LLM, source-anchor validation, and a lexical support heuristic. These checks do not guarantee factual accuracy.
+- Responses include `generation_mode`, `citation_valid`, and `generation_message`. Redis caches only owner-scoped LLM responses that pass the checks.
 - **Request Body**:
   ```json
   {

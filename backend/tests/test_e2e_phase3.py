@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.core.config import settings
+from app.core.security import decode_access_token
 from app.vectorstore.manager import vector_store_manager
 
 
@@ -48,6 +49,10 @@ def test_phase3_e2e_workflow(monkeypatch, tmp_path):
     vector_store_manager.clear()
 
     client = TestClient(app)
+    reg = client.post("/api/v1/auth/register", json={"email": f"e2e-{tmp_path.name}@example.com", "password": "SecureTestPassword123!"})
+    assert reg.status_code == 201
+    client.headers["Authorization"] = f"Bearer {reg.json()['data']['access_token']}"
+    e2e_user_id = decode_access_token(reg.json()["data"]["access_token"])["sub"]
 
     # 1. Upload TXT Document
     txt_content = (
@@ -131,14 +136,15 @@ def test_phase3_e2e_workflow(monkeypatch, tmp_path):
         assert item["document_id"] == csv_doc_id
 
     # 8. Test persistence reload across simulated restart
-    # Instantiate new manager pointing to same tmp_path
-    new_manager = vector_store_manager.__class__()
+    # The global manager captures its configured directory when instantiated.
+    # Reload from that exact persisted location rather than the later-mutated setting.
+    new_manager = vector_store_manager.__class__(index_dir=str(vector_store_manager.index_dir))
     new_manager.initialize()
     assert new_manager.total_vectors == vector_store_manager.total_vectors
     assert new_manager.total_chunks == vector_store_manager.total_chunks
 
     # Verify search on reloaded manager
-    reload_results = new_manager.search(query="DocuMind FAISS search", top_k=2)
+    reload_results = new_manager.search(query="DocuMind FAISS search", user_id=e2e_user_id, top_k=2)
     assert len(reload_results) > 0
     assert reload_results[0].document_id == txt_doc_id
 

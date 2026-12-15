@@ -4,14 +4,11 @@ import io
 import pytest
 from fastapi.testclient import TestClient
 
-from app.services.document_service import document_service
 
 
 @pytest.fixture(autouse=True)
 def reset_store():
-    document_service.clear()
     yield
-    document_service.clear()
 
 
 def test_file_upload_path_traversal_sanitization(client: TestClient):

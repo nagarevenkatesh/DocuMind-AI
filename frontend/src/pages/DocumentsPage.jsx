@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { FileText, AlertCircle } from 'lucide-react';
 import DocumentUpload from '../components/Documents/DocumentUpload';
 import DocumentList from '../components/Documents/DocumentList';
@@ -11,6 +11,7 @@ import documentService from '../services/documentService';
 
 export const DocumentsPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -20,6 +21,7 @@ export const DocumentsPage = () => {
   const [docToDelete, setDocToDelete] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
+  const [actionError, setActionError] = useState(null);
 
   const fetchDocuments = async () => {
     try {
@@ -42,6 +44,15 @@ export const DocumentsPage = () => {
     fetchDocuments();
   }, []);
 
+  useEffect(() => {
+    const openDocumentId = location.state?.openDocumentId;
+    if (openDocumentId) {
+      setSelectedDocId(openDocumentId);
+      setDetailsModalOpen(true);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, navigate]);
+
   const handleViewDetails = (documentId) => {
     setSelectedDocId(documentId);
     setDetailsModalOpen(true);
@@ -53,6 +64,16 @@ export const DocumentsPage = () => {
 
   const handleChat = (documentId) => {
     navigate('/chat', { state: { selectedDocId: documentId } });
+  };
+
+  const handleRetry = async (documentId) => {
+    setActionError(null);
+    try {
+      await documentService.retryDocument(documentId);
+      await fetchDocuments();
+    } catch (err) {
+      setActionError(err.message || 'Document processing retry failed.');
+    }
   };
 
   const handleDeletePrompt = (documentId) => {
@@ -87,6 +108,8 @@ export const DocumentsPage = () => {
         }}
       />
 
+      {actionError && <div role="alert" className="p-3 rounded-lg bg-rose-950/30 border border-rose-900/40 text-rose-300 text-xs">{actionError}</div>}
+
       {/* Documents List & Management Header */}
       <div>
         <div className="flex items-center justify-between mb-3.5">
@@ -108,6 +131,7 @@ export const DocumentsPage = () => {
             onSummarize={handleSummarize}
             onChat={handleChat}
             onDelete={handleDeletePrompt}
+            onRetry={handleRetry}
             onUploadClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           />
         )}

@@ -1,8 +1,10 @@
 """File validation, MIME signature verification, and filename sanitization."""
 
 import re
+from io import BytesIO
 from pathlib import Path
 from typing import Tuple
+from zipfile import BadZipFile, ZipFile
 from app.core.config import get_settings
 from app.core.exceptions import (
     CorruptedFileException,
@@ -19,7 +21,18 @@ logger = get_logger("file_validator")
 MAGIC_SIGNATURES = {
     "pdf": [b"%PDF-"],
     "docx": [b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"],
+    "xlsx": [b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"],
+    "pptx": [b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"],
+    "png": [b"\x89PNG\r\n\x1a\n"],
+    "jpg": [b"\xff\xd8\xff"],
+    "jpeg": [b"\xff\xd8\xff"],
+    "tif": [b"II*\x00", b"MM\x00*"],
+    "tiff": [b"II*\x00", b"MM\x00*"],
 }
+MAX_DOCX_ENTRIES = 2_000
+MAX_DOCX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
+MAX_DOCX_COMPRESSION_RATIO = 100
+MAX_IMAGE_PIXELS = 40_000_000
 
 
 class FileValidator:
@@ -43,7 +56,7 @@ class FileValidator:
 
         # Check for path traversal attempts
         if ".." in filename or "/" in filename or "\\" in filename:
-            logger.warning(f"Path traversal attempt detected in filename: '{filename}'")
+            logger.warning("Path traversal pattern detected in an uploaded filename.")
             # Extract just the basename component
             base_name = Path(filename).name
             if not base_name or ".." in base_name:
@@ -78,7 +91,7 @@ class FileValidator:
 
         # 1. Check if empty
         if not file_bytes or len(file_bytes) == 0:
-            logger.warning(f"Upload rejected: file '{filename}' is empty (0 bytes).")
+            logger.warning("Upload rejected because the file is empty.")
             raise EmptyDocumentException(f"The file '{filename}' is empty (0 bytes).")
 
         # 2. Check file size
@@ -86,7 +99,7 @@ class FileValidator:
         if file_size > settings.max_upload_size_bytes:
             size_mb = file_size / (1024 * 1024)
             logger.warning(
-                f"Upload rejected: file '{filename}' size ({size_mb:.2f}MB) exceeds {settings.MAX_UPLOAD_SIZE_MB}MB limit."
+                f"Upload rejected: size ({size_mb:.2f}MB) exceeds {settings.MAX_UPLOAD_SIZE_MB}MB limit."
             )
             raise FileTooLargeException(
                 f"File size ({size_mb:.2f}MB) exceeds the maximum allowed limit of {settings.MAX_UPLOAD_SIZE_MB}MB."
@@ -98,7 +111,7 @@ class FileValidator:
         # 4. Check extension
         ext = Path(safe_filename).suffix.lstrip(".").lower()
         if not ext or ext not in settings.ALLOWED_FILE_EXTENSIONS:
-            logger.warning(f"Upload rejected: unsupported extension '.{ext}' for file '{filename}'.")
+            logger.warning(f"Upload rejected for unsupported extension '.{ext}'.")
             raise UnsupportedFileTypeException(
                 f"File type '.{ext}' is not supported. Allowed formats: {', '.join(settings.ALLOWED_FILE_EXTENSIONS)}."
             )
@@ -106,29 +119,73 @@ class FileValidator:
         # 5. Magic Byte / MIME signature verification
         cls._verify_magic_bytes(ext, file_bytes, safe_filename)
 
-        logger.info(f"File validated successfully: '{safe_filename}' ({file_size} bytes, type: '{ext}')")
+        logger.info(f"File validated successfully ({file_size} bytes, type: '{ext}').")
         return safe_filename, ext
 
     @classmethod
     def _verify_magic_bytes(cls, ext: str, file_bytes: bytes, filename: str) -> None:
         """Verify binary header signatures to prevent file extension spoofing."""
-        # For PDF and DOCX, check exact binary header signatures
+        # Validate binary containers and image signatures before parser dispatch.
         if ext in MAGIC_SIGNATURES:
             signatures = MAGIC_SIGNATURES[ext]
             header = file_bytes[:1024]
             matches = any(sig in header for sig in signatures)
             if not matches:
-                logger.warning(f"Security alert: file '{filename}' header does not match expected signature for '{ext}'.")
+                logger.warning(f"Upload signature did not match extension '.{ext}'.")
                 raise CorruptedFileException(
                     f"File '{filename}' does not contain a valid binary header for '.{ext}' format."
                 )
+            if ext in {"docx", "xlsx", "pptx"}:
+                cls._validate_office_archive(file_bytes, filename, ext)
+            elif ext in {"png", "jpg", "jpeg", "tif", "tiff"}:
+                cls._validate_image(file_bytes, filename)
 
         # For text-based formats (TXT, MD, CSV), verify that file is not a raw binary executable
         elif ext in {"txt", "md", "csv"}:
             sample = file_bytes[:4096]
             # Binary executables/DLLs typically contain null bytes \x00 in headers
             if b"\x00" in sample:
-                logger.warning(f"Security alert: text file '{filename}' contains binary null bytes.")
+                logger.warning("Text upload contained binary null bytes.")
                 raise CorruptedFileException(
                     f"File '{filename}' contains binary data and cannot be parsed as plain text/CSV."
                 )
+
+    @classmethod
+    def _validate_office_archive(cls, file_bytes: bytes, filename: str, ext: str) -> None:
+        """Reject malformed or highly expanding Office ZIP archives before XML parsing."""
+        try:
+            with ZipFile(BytesIO(file_bytes)) as archive:
+                infos = archive.infolist()
+                if len(infos) > MAX_DOCX_ENTRIES:
+                    raise CorruptedFileException("DOCX archive contains too many entries.")
+                total_uncompressed = sum(info.file_size for info in infos)
+                total_compressed = sum(info.compress_size for info in infos)
+                if total_uncompressed > MAX_DOCX_UNCOMPRESSED_BYTES:
+                    raise CorruptedFileException("DOCX archive expands beyond the allowed processing limit.")
+                if total_uncompressed and (
+                    total_compressed == 0
+                    or total_uncompressed / total_compressed > MAX_DOCX_COMPRESSION_RATIO
+                ):
+                    raise CorruptedFileException("DOCX archive compression ratio exceeds the allowed limit.")
+                names = {info.filename for info in infos}
+                required_part = {"docx": "word/document.xml", "xlsx": "xl/workbook.xml", "pptx": "ppt/presentation.xml"}[ext]
+                if "[Content_Types].xml" not in names or required_part not in names:
+                    raise CorruptedFileException(f"File '{filename}' is not a valid {ext.upper()} package.")
+        except BadZipFile as exc:
+            raise CorruptedFileException(f"File '{filename}' is not a valid {ext.upper()} archive.") from exc
+
+    @staticmethod
+    def _validate_image(file_bytes: bytes, filename: str) -> None:
+        """Ask Pillow to validate image structure without decoding all pixels."""
+        try:
+            from PIL import Image, UnidentifiedImageError
+            with Image.open(BytesIO(file_bytes)) as image:
+                if image.width * image.height > MAX_IMAGE_PIXELS:
+                    raise CorruptedFileException("Image dimensions exceed the 40 megapixel processing limit.")
+                image.verify()
+        except CorruptedFileException:
+            raise
+        except ImportError as exc:
+            raise CorruptedFileException("Image validation is unavailable because Pillow is not installed.") from exc
+        except Exception as exc:
+            raise CorruptedFileException(f"Image file '{filename}' is invalid or corrupted.") from exc

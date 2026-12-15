@@ -1,86 +1,40 @@
-# 🛡️ Production Readiness & Deployment Hardening Guide
+# Production deployment baseline
 
-This document defines the operational standards, environment configuration, database management, security controls, and deployment considerations for **DocuMind AI** in staging and production environments.
+This repository has deployment hardening configuration, but has not been deployed and verified in a production environment. Phase 2 live PostgreSQL persistence verification is still pending. Read [deployment.md](deployment.md) for the supported Compose command and [security.md](security.md) for limitations.
 
----
+## Required production settings
 
-## 1. Environment Configuration & Secrets Management
+Compose requires `POSTGRES_PASSWORD`, `JWT_SECRET_KEY`, `LLM_PROVIDER`, and (for remote LLM providers) `LLM_API_KEY`. The application also validates production `DEBUG=false`, strong JWT entropy, non-local CORS origins, and metrics authentication when metrics are enabled. Use a secret manager or deployment platform secret store; `.env` is only a local operator convenience and must not be committed.
 
-All production settings are strictly controlled via environment variables.
+Connection pool and timeout settings are `DATABASE_POOL_SIZE`, `DATABASE_MAX_OVERFLOW`, `DATABASE_POOL_TIMEOUT_SECONDS`, and `DATABASE_CONNECT_TIMEOUT_SECONDS`. Configure `UPLOAD_STORAGE_DIR` as persistent storage. Set CORS to the exact allowed origins or leave it empty for the same-origin Nginx SPA. Keep OCR optional unless the executable and language data are installed.
 
-| Variable | Recommended Production Value | Description |
-| :--- | :--- | :--- |
-| `ENVIRONMENT` | `production` | Enables JSON logging, disables debug endpoints, and enforces strict security. |
-| `DEBUG` | `false` | Disables verbose debug flags and internal error reflection. |
-| `LOG_LEVEL` | `INFO` (or `WARNING`) | Production logging verbosity. |
-| `DATABASE_URL` | `postgresql://user:pass@host:5432/documind` | Asynchronous PostgreSQL connection string. |
-| `DATABASE_POOL_SIZE` | `10`–`20` | SQLAlchemy connection pool size. |
-| `REDIS_ENABLED` | `true` | Enables Redis RAG response caching. |
-| `REDIS_URL` | `redis://:authpass@host:6379/0` | Secure Redis connection URI. |
-| `REDIS_TTL_SECONDS` | `3600` | Default cache expiration time (1 hour). |
-| `JWT_SECRET_KEY` | *(High-entropy 256-bit string)* | Cryptographic secret for signing access tokens. |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | JWT token validity window. |
-| `CORS_ORIGINS` | `["https://app.documind.ai"]` | Strictly whitelisted production web origins. |
+## Process topology and constraints
 
-### Secrets Security Rules
-* Never commit `.env` or plain text secrets into version control.
-* Use secret managers (e.g. AWS Secrets Manager, HashiCorp Vault, Kubernetes Secrets) in CI/CD pipelines.
-* Ensure all application logs pass through automated masking for bearer tokens, passwords, and API keys.
+Use the repository's Docker Compose configuration. It runs one Uvicorn worker because FAISS/BM25 mutation locks and the per-user request limiter are process-local. Do not add `--workers 4`, another backend replica, or multiple writers until shared index coordination and distributed rate limiting exist. The application does not currently use a durable job queue; parsing and indexing run during upload requests.
 
----
+The `migrate` Compose service runs Alembic once after PostgreSQL passes `pg_isready`; the migration environment acquires a PostgreSQL advisory lock. API startup checks database reachability and migration head but does not perform migrations. Review migration source and create a verified backup before deployment. Health probing cannot prove data persistence.
 
-## 2. Security Hardening Matrix
+## Security and ingress
 
-| Security Domain | Implemented Control | Location |
-| :--- | :--- | :--- |
-| **Authentication** | Argon2 password hashing + stateless signed JWTs | `app.auth` / `app.core.config` |
-| **Data Isolation** | Multi-tenant SHA-256 cache key scoping & user document filtering | `app.cache.cache_keys` |
-| **Error Handling** | Uniform error envelopes with correlation IDs; zero stack trace leaks | `app.core.exceptions` |
-| **Input Validation** | Strict Pydantic v2 model validation & MIME type verification | `app.schemas` / `app.ingestion` |
-| **Path Traversal** | Sanitization of uploaded document filenames | `app.ingestion.extractors` |
-| **Prompt Injection** | Strict role demarcation in PromptBuilder | `app.rag.prompt_builder` |
+The Compose frontend binds to loopback port 8080 and backend to loopback port 8000. PostgreSQL and Redis have no published ports. Place a TLS terminator and firewall in front of Nginx, configure HTTPS/HSTS there, and keep the backend direct port private. Nginx applies request-size and coarse peer-IP rate limits. Its client IP is the immediate connection peer; trusted proxy address handling must be explicitly configured for the deployment. Authenticated expensive API routes also have process-local per-user limits.
 
----
+Passwords currently use salted PBKDF2-HMAC-SHA256 (not Argon2). Access-token revocation, password reset, and account lockout are not implemented. Error logs avoid exception messages/tracebacks in production by default, but logs and backups still need access controls and retention policies.
 
-## 3. Container & Process Deployment
+## Probes and monitoring
 
-### Recommended Execution Command
-Run FastAPI using Uvicorn with asynchronous workers:
-```bash
-uvicorn app.main:app \
-  --host 0.0.0.0 \
-  --port 8000 \
-  --workers 4 \
-  --loop uvloop \
-  --no-access-log \
-  --proxy-headers
-```
-*(Note: Access logging is handled natively by `RequestTracingAndLatencyMiddleware` with exact microsecond precision and Request ID headers).*
+- `GET /api/v1/health/live`: process liveness.
+- `GET /api/v1/health/ready`: PostgreSQL/schema, writable upload volume, FAISS/BM25 initialized; HTTP 503 on required dependency failure. Redis remains optional.
+- `GET /api/v1/metrics`: disabled by default; when enabled, requires `Authorization: Bearer <METRICS_TOKEN>` and exposes bounded-cardinality process-local HTTP counts and latency histograms.
 
-### Recommended Resource Limits (per container)
-* **CPU**: 2.0 Cores (handles concurrent embedding & tokenization)
-* **Memory**: 4.0 GB RAM (accommodates Hugging Face transformer models + FAISS index)
+Metrics reset at process restart and are not a distributed monitoring backend. Request ID, route, status, and duration are logged; private document contents and query strings are intentionally excluded. No latency or capacity targets are claimed without measurement.
 
----
+## Safe operational sequence
 
-## 4. Kubernetes Probes Specification
+1. Provision PostgreSQL and persistent upload storage; use a dedicated test database for tests.
+2. Create secrets and production environment variables.
+3. Review `docker compose config --quiet` output and migration diff.
+4. Back up PostgreSQL and uploads as a consistent pair.
+5. Run `docker compose up --build -d`; inspect the one-shot migration result and readiness.
+6. Verify login, document upload/download, retrieval ownership, and restore procedures before accepting real user data.
 
-```yaml
-livenessProbe:
-  httpGet:
-    path: /api/v1/health/live
-    port: 8000
-  initialDelaySeconds: 15
-  periodSeconds: 10
-  timeoutSeconds: 3
-  failureThreshold: 3
-
-readinessProbe:
-  httpGet:
-    path: /api/v1/health/ready
-    port: 8000
-  initialDelaySeconds: 20
-  periodSeconds: 10
-  timeoutSeconds: 5
-  failureThreshold: 2
-```
+Use [backup-and-restore.md](backup-and-restore.md) for operator commands. Deployment, migration, restart persistence, capacity, and disaster recovery remain unverified until exercised against the target environment.

@@ -1,25 +1,34 @@
 """End-to-end integration tests for Phase 7 Conversational Memory & Multi-Turn Document Chat."""
 
 import io
+from contextlib import asynccontextmanager
+from uuid import uuid4
 import pytest
 from httpx import ASGITransport, AsyncClient
-from app.conversation.store import conversation_store
 from app.main import app
 from app.vectorstore.manager import vector_store_manager
+
+
+@asynccontextmanager
+async def _test_client():
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            yield client
 
 
 @pytest.fixture(autouse=True)
 def clean_state():
     vector_store_manager.clear()
-    conversation_store.clear()
     yield
     vector_store_manager.clear()
-    conversation_store.clear()
 
 
 @pytest.mark.asyncio
 async def test_phase7_multi_turn_conversational_workflow():
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    async with _test_client() as client:
+        registration = await client.post("/api/v1/auth/register", json={"email": f"phase7-{uuid4().hex}@example.com", "password": "SecureTestPassword123!"})
+        assert registration.status_code == 201
+        client.headers["Authorization"] = f"Bearer {registration.json()['data']['access_token']}"
         # 1. Ingest Security and HR Policies
         security_text = (
             "Access control policy POL-SEC-998 requires all engineering staff to utilize hardware "
@@ -116,7 +125,10 @@ async def test_phase7_multi_turn_conversational_workflow():
 
 @pytest.mark.asyncio
 async def test_single_turn_backward_compatibility_without_conversation_id():
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    async with _test_client() as client:
+        registration = await client.post("/api/v1/auth/register", json={"email": f"phase7-{uuid4().hex}@example.com", "password": "SecureTestPassword123!"})
+        assert registration.status_code == 201
+        client.headers["Authorization"] = f"Bearer {registration.json()['data']['access_token']}"
         # Ingest document
         doc_text = "DocuMind AI provides hybrid search combining BM25 and FAISS."
         await client.post(

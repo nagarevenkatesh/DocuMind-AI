@@ -15,6 +15,8 @@ export const SummarizePage = () => {
     location.state?.selectedDocId || ''
   );
   const [summaryData, setSummaryData] = useState(null);
+  const [section, setSection] = useState('');
+  const [detail, setDetail] = useState('detailed');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -45,7 +47,7 @@ export const SummarizePage = () => {
     setSummaryData(null);
 
     try {
-      const data = await summaryService.summarizeDocument(selectedDocId);
+      const data = await summaryService.summarizeDocument(selectedDocId, { section, detail });
       setSummaryData(data);
     } catch (err) {
       setError(err.message || 'Summarization failed. Please verify document text.');
@@ -88,6 +90,18 @@ export const SummarizePage = () => {
               )}
             </select>
           </div>
+
+          <input
+            value={section}
+            onChange={(event) => setSection(event.target.value)}
+            placeholder="Optional section or topic"
+            aria-label="Optional section or topic to summarize"
+            className="w-full sm:w-52 rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-slate-100"
+          />
+          <select value={detail} onChange={(event) => setDetail(event.target.value)} aria-label="Summary detail level" className="w-full sm:w-32 rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-slate-100">
+            <option value="concise">Concise</option>
+            <option value="detailed">Detailed</option>
+          </select>
 
           <Button
             variant="primary"

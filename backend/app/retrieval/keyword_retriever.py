@@ -25,6 +25,7 @@ class KeywordRetriever:
         self._corpus_records: List[Dict[str, Any]] = []
         self._tokenized_corpus: List[List[str]] = []
         self._is_indexed: bool = False
+        self._user_indexes: Dict[str, tuple[BM25Plus, List[Dict[str, Any]], List[List[str]]]] = {}
 
     def build_index(self, chunk_records: List[Dict[str, Any]]) -> None:
         """
@@ -34,6 +35,7 @@ class KeywordRetriever:
             chunk_records: List of chunk metadata dictionaries.
         """
         self._corpus_records = list(chunk_records)
+        self._user_indexes.clear()
         self._is_indexed = True
         if not self._corpus_records:
             self.bm25 = None
@@ -56,6 +58,7 @@ class KeywordRetriever:
     def retrieve(
         self,
         query: str,
+        user_id: str,
         top_k: Optional[int] = None,
         document_id: Optional[str] = None,
     ) -> List[RetrievalCandidate]:
@@ -76,7 +79,7 @@ class KeywordRetriever:
 
         query_tokens = tokenize(query)
         if not query_tokens:
-            logger.debug(f"Query '{query}' produced no lexical tokens. Returning empty results.")
+            logger.debug("Query produced no lexical tokens. Returning empty results.")
             return []
 
         # Auto-sync index if uninitialized
@@ -87,16 +90,30 @@ class KeywordRetriever:
             logger.debug("BM25 corpus is empty. Returning 0 keyword candidates.")
             return []
 
-        # Calculate BM25 scores across the entire corpus
-        scores = self.bm25.get_scores(query_tokens)
+        # Construct/cache an index over this owner's records only. This keeps
+        # both candidate generation and BM25 statistics isolated by user.
+        if user_id not in self._user_indexes:
+            user_records = [
+                rec for rec in self._corpus_records
+                if (rec.get("user_id") or rec.get("metadata", {}).get("user_id")) == user_id
+            ]
+            user_tokens = [tokenize(rec.get("content", "")) for rec in user_records]
+            self._user_indexes[user_id] = (
+                BM25Plus(user_tokens), user_records, user_tokens
+            ) if user_records else (None, [], [])
+        user_bm25, user_records, user_tokens = self._user_indexes[user_id]
+        if user_bm25 is None:
+            return []
+
+        scores = user_bm25.get_scores(query_tokens)
         query_set = set(query_tokens)
 
         scored_items = []
         for idx, score in enumerate(scores):
             # Only consider chunks containing at least one query token
-            doc_tokens = self._tokenized_corpus[idx] if idx < len(self._tokenized_corpus) else []
+            doc_tokens = user_tokens[idx] if idx < len(user_tokens) else []
             if query_set.intersection(doc_tokens):
-                rec = self._corpus_records[idx]
+                rec = user_records[idx]
                 if document_id and rec.get("document_id") != document_id:
                     continue
                 scored_items.append((score, rec))
@@ -111,6 +128,7 @@ class KeywordRetriever:
                 RetrievalCandidate(
                     chunk_id=rec["chunk_id"],
                     document_id=rec["document_id"],
+                    user_id=user_id,
                     filename=rec.get("original_filename", rec.get("filename", "unknown")),
                     page_number=rec.get("page_number"),
                     chunk_index=rec.get("chunk_index", 0),

@@ -62,6 +62,9 @@ def test_phase4_e2e_rag_workflow(monkeypatch, tmp_path):
     monkeypatch.setattr(rag_service, "llm_service", mock_llm)
 
     client = TestClient(app)
+    reg = client.post("/api/v1/auth/register", json={"email": f"e2e-{tmp_path.name}@example.com", "password": "SecureTestPassword123!"})
+    assert reg.status_code == 201
+    client.headers["Authorization"] = f"Bearer {reg.json()['data']['access_token']}"
 
     # 1. Upload TXT Document containing known fact
     txt_content = (

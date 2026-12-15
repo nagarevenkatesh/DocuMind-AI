@@ -31,7 +31,8 @@ def make_sample_ingested_doc(doc_id: str, filename: str, texts: list[str]) -> In
                 char_start=idx * 100,
                 char_end=(idx + 1) * 100,
                 token_count=len(text.split()),
-                metadata={"page_number": idx + 1, "filename": filename},
+                metadata={"page_number": idx + 1, "filename": filename, "user_id": "user-test"},
+                user_id="user-test",
             )
         )
 
@@ -46,7 +47,8 @@ def make_sample_ingested_doc(doc_id: str, filename: str, texts: list[str]) -> In
         extracted_text="\n\n".join(texts),
         chunk_count=len(chunks),
         chunks=chunks,
-        metadata={},
+        metadata={"user_id": "user-test"},
+        user_id="user-test",
     )
 
 
@@ -67,7 +69,7 @@ def test_index_and_semantic_search(temp_manager: VectorStoreManager):
     assert temp_manager.total_vectors == 3
 
     # Semantic search for revenue query
-    results = temp_manager.search(query="How much did revenue grow in Q3?", top_k=2)
+    results = temp_manager.search(user_id="user-test", query="How much did revenue grow in Q3?", top_k=2)
     assert len(results) == 2
     top_hit = results[0]
     assert "record revenue growth" in top_hit.content
@@ -75,7 +77,7 @@ def test_index_and_semantic_search(temp_manager: VectorStoreManager):
     assert top_hit.score > 0.4  # High positive cosine similarity
 
     # Semantic search for cloud budget query
-    results_cloud = temp_manager.search(query="infrastructure and cloud expenditure", top_k=1)
+    results_cloud = temp_manager.search(user_id="user-test", query="infrastructure and cloud expenditure", top_k=1)
     assert len(results_cloud) == 1
     assert "$4.5 million" in results_cloud[0].content
 
@@ -90,7 +92,7 @@ def test_search_document_filter(temp_manager: VectorStoreManager):
     assert temp_manager.total_vectors == 2
 
     # Search filtered to doc-1
-    results = temp_manager.search(query="software engineering", top_k=5, document_id="doc-1")
+    results = temp_manager.search(user_id="user-test", query="software engineering", top_k=5, document_id="doc-1")
     assert len(results) == 1
     assert results[0].document_id == "doc-1"
 
@@ -110,7 +112,7 @@ def test_delete_document_purges_vectors_and_metadata(temp_manager: VectorStoreMa
     assert temp_manager.total_vectors == 1
 
     # Search for doc-1 content should not return it
-    results = temp_manager.search(query="database indexing", top_k=5)
+    results = temp_manager.search(user_id="user-test", query="database indexing", top_k=5)
     assert len(results) == 1
     assert results[0].document_id == "doc-2"
 
@@ -132,6 +134,6 @@ def test_persistence_across_restart(tmp_path: Path):
     manager2.initialize()
     assert manager2.total_vectors == 1
 
-    results = manager2.search("transformers in NLP", top_k=1)
+    results = manager2.search("transformers in NLP", user_id="user-test", top_k=1)
     assert len(results) == 1
     assert "Deep learning transformers" in results[0].content

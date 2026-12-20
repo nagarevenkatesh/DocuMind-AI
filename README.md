@@ -495,6 +495,4 @@ Key areas include:
 
 **Venkatesh Mahesh Nagare**
 
-Computer Science & Engineering
 
-GitHub: [nagarevenkatesh](https://github.com/nagarevenkatesh)
